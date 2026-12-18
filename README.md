@@ -1,14 +1,35 @@
 # Runtime Fence
 
-**Universal AI Agent Safety Control - Emergency kill switch for ANY AI agent**
+[![CI](https://github.com/RunTimeAdmin/runtime-fence-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/RunTimeAdmin/runtime-fence-ai/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/) [![PyPI](https://img.shields.io/badge/pypi-runtime--fence-blue)](https://pypi.org/project/runtime-fence/)
 
-Runtime Fence is a comprehensive safety ecosystem for ALL AI agents. Whether it's a coding assistant, autonomous agent, trading bot, or data analyst - instantly stop any agent, block dangerous actions, and monitor everything in real-time.
+Checks each action your AI agent is about to take (the action, its target, any money it spends) against your rules before the action runs, with no model call. A critical-risk action trips the kill switch, and from then on every action is refused until you reset it.
 
-**Works with:** LangChain • AutoGPT • Copilot • Cursor • Aider • CrewAI • BabyAGI • Custom Agents • Trading Bots • Email Bots • Web Scrapers • Data Analysts
+Prompt and output filters decide what a model may say. Runtime Fence sits in front of the agent's tools and decides what the agent may do. With `offline_mode=True` it scores each call locally from your block lists and spending limit, logs it, and answers allowed or blocked with the reasons. Tested with `pip install runtime-fence` (1.0.0):
 
-**🌐 Live Demo:** [runtimefence.com](https://runtimefence.com)
+```python
+from runtime_fence import RuntimeFence, FenceConfig
 
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/RunTimeAdmin/runtime-fence-ai/actions) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/) [![PyPI](https://img.shields.io/badge/pypi-runtime--fence-blue)](https://pypi.org/project/runtime-fence/)
+fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
+    blocked_actions=["delete"],
+    blocked_targets=[".env"],
+    offline_mode=True,
+))
+
+fence.validate("delete", ".env")     # allowed=False, risk_score=100, and the fence kills itself
+fence.validate("read", "notes.txt")  # allowed=False: "Agent has been killed - all actions blocked"
+fence.reset()
+fence.validate("read", "notes.txt")  # allowed=True, risk_score=0
+```
+
+Set the threshold before you rely on a single rule. A blocked action or a blocked target adds 50 to the risk score, and an over-limit spend adds 40. The default `risk_threshold` is `RiskLevel.HIGH` (70), so one match alone comes back `allowed=True` with its reason attached. `RiskLevel.MEDIUM` blocks a single blocked action or target, and `RiskLevel.LOW` also blocks an over-limit spend.
+
+The PyPI package (1.0.0) also keeps a log of every call and has email and SMS alerts, a system tray app and the `fence` CLI, where `fence scan` matches running processes against a list of known agent names. The repo is at 1.1.0 and adds modules that are not on PyPI yet, in [`packages/python/runtime_fence/`](packages/python/runtime_fence/): an escalating process kill (SIGTERM, then SIGKILL, across the process tree), a network cut through iptables, pf or the Windows firewall, YAML policy files and regex prompt-injection checks. A LangChain callback that runs every tool call through the fence is in [`packages/python/langchain_integration.py`](packages/python/langchain_integration.py).
+
+```bash
+pip install runtime-fence
+fence test
+```
 
 ---
 
