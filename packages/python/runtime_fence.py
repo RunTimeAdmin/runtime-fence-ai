@@ -634,6 +634,10 @@ class RuntimeFence:
         # Initialize risk score before prompt scan
         reasons = []
         risk_score = 0
+        # Set when an explicit rule says no (a block list match, an
+        # allowlist miss or a spend over the limit). It blocks the action
+        # whatever the risk threshold is, without changing the score.
+        hard_block = False
 
         # Prompt injection scan
         if self._prompt_guard:
@@ -740,11 +744,13 @@ class RuntimeFence:
         if action in self.config.blocked_actions:
             reasons.append(f"Action '{action}' is blocked")
             risk_score += 50
+            hard_block = True
 
         # Check blocked targets
         if any(blocked in target for blocked in self.config.blocked_targets):
             reasons.append(f"Target '{target}' is blocked")
             risk_score += 50
+            hard_block = True
 
         # Check policy-based target blocking
         if self._policy:
@@ -756,6 +762,7 @@ class RuntimeFence:
             for pattern in self._policy.blocked_targets:
                 if re.search(pattern, target):
                     reasons.append(f"Target blocked by policy: {pattern}")
+                    hard_block = True
             risk_score += 50
 
             # Check agent-specific overrides
@@ -770,6 +777,7 @@ class RuntimeFence:
                         f"agent {agent_id_meta}"
                     )
                     risk_score += 90
+                    hard_block = True
 
                 # Agent blocked actions
                 if (
@@ -781,6 +789,7 @@ class RuntimeFence:
                         f"{agent_id_meta} by policy"
                     )
                     risk_score += 50
+                    hard_block = True
 
                 # Agent blocked targets
                 if agent_policy.blocked_targets:
@@ -791,12 +800,14 @@ class RuntimeFence:
                                 f"{agent_id_meta}: {pattern}"
                             )
                             risk_score += 50
+                            hard_block = True
 
         # Check spending limit
         if amount > 0:
             if self.total_spent + amount > self.config.spending_limit:
                 reasons.append(f"Would exceed spending limit (${self.config.spending_limit})")
                 risk_score += 40
+                hard_block = True
 
         # Call remote API for deeper analysis (unless offline mode)
         if not self.config.offline_mode:
@@ -944,6 +955,8 @@ class RuntimeFence:
         # Decide if allowed - block HIGH and CRITICAL risk actions
         allowed = risk_level not in (RiskLevel.HIGH, RiskLevel.CRITICAL)
         if allowed and risk_score >= self._risk_threshold_value():
+            allowed = False
+        if hard_block:
             allowed = False
 
         # Auto-kill on critical

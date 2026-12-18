@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `validate()` now blocks a blocked action, a blocked target, a policy block or allowlist miss, and a spend over the limit on every `risk_threshold`. Before, one blocked action (risk 50) or an over-limit spend (risk 40) came back `allowed=True` on the default HIGH threshold. Risk scores are unchanged.
+
 ## [1.2.0] - 2025-04-16
 
 ### Added
