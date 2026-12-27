@@ -21,7 +21,10 @@ function createMockClient(): SupabaseClient {
 }
 
 export const supabase: SupabaseClient = (supabaseUrl && supabaseKey)
-  ? createClient(supabaseUrl, supabaseKey)
+  ? createClient(supabaseUrl, supabaseKey, {
+      // A database that hangs must not hang a kill
+      global: { fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(5000) }) }
+    })
   : createMockClient();
 
 export function isSupabaseConfigured(): boolean {

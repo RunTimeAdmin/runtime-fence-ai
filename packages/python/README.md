@@ -53,8 +53,7 @@ config = FenceConfig(
     ],
     spending_limit=100.0,          # Max dollars to spend
     risk_threshold=RiskLevel.MEDIUM,  # Blocking threshold
-    auto_kill_on_critical=True,    # Auto-kill on critical risk
-    offline_mode=False             # Work without API
+    auto_kill_on_critical=True     # Auto-kill on critical risk
 )
 
 fence = RuntimeFence(config)
@@ -113,23 +112,23 @@ fence = RuntimeFence(FenceConfig(
 
 **LangChain Integration:**
 ```python
-from langchain_integration import create_fenced_agent, Preset
+# pip install runtime-fence[langchain]
+from langchain_integration import wrap_tools_with_fence
 
-agent = create_fenced_agent(
-    preset=Preset.CODING_ASSISTANT,
-    agent_id="langchain-coder"
-)
+# A refused tool call raises PermissionError and the tool does not run
+tools = wrap_tools_with_fence(tools, fence)
 ```
 
 ## Features
 
-- **Kill Switch** - Stop any agent instantly (<100ms)
+- **Kill Switch** - Refuse every action until you reset it
 - **Action Blocking** - Define forbidden actions
 - **Target Protection** - Block sensitive files/APIs
 - **Spending Limits** - Control costs
 - **Risk Scoring** - Automatic risk assessment
 - **Audit Logging** - Complete action history
-- **Offline Mode** - Works without external API
+- **Offline Mode** - On unless you set `api_key` or `api_url`
+- **Policy Files and Presets** - `policy_path="fence_policy.yaml"` or `preset="coding-assistant"`
 
 ## Decorator Usage
 

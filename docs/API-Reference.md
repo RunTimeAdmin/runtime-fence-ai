@@ -1,8 +1,8 @@
 # API Reference
 
-Complete REST API documentation for $KILLSWITCH.
+Complete REST API documentation for Runtime Fence.
 
-**Base URL:** `https://api.runtimefence.com` (production) or `http://localhost:3001` (development)
+**Base URL:** `http://localhost:3001`. There is no hosted API; run `services/api` yourself.
 
 ---
 
@@ -13,7 +13,7 @@ All endpoints except `/api/auth/*` require authentication.
 ### JWT Token (Recommended)
 
 ```bash
-curl -X POST https://api.runtimefence.com/api/auth/login \
+curl -X POST http://localhost:3001/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email": "user@example.com", "password": "your_password"}'
 ```
@@ -32,13 +32,13 @@ curl -X POST https://api.runtimefence.com/api/auth/login \
 
 **Use the token:**
 ```bash
-curl -H "Authorization: Bearer <token>" https://api.runtimefence.com/api/runtime/status
+curl -H "Authorization: Bearer <token>" http://localhost:3001/api/runtime/status
 ```
 
 ### API Key
 
 ```bash
-curl -H "X-API-Key: ks_live_xxxxx" https://api.runtimefence.com/api/runtime/status
+curl -H "X-API-Key: ks_live_xxxxx" http://localhost:3001/api/runtime/status
 ```
 
 ---
@@ -106,7 +106,6 @@ Emergency kill switch - instantly revokes agent credentials.
 
 **Scope Options:**
 - `agent` - Kill specific agent only
-- `wallet` - Kill all agents for wallet
 - `all` - Emergency kill all (admin only)
 
 **Response:**
@@ -163,7 +162,6 @@ Register a new agent with SPIFFE identity.
 {
   "name": "my-agent",
   "type": "autonomous",
-  "wallet_address": "0x...",
   "metadata": {
     "framework": "langchain",
     "version": "0.1.0"
@@ -310,59 +308,6 @@ Get audit logs with filtering.
 
 ---
 
-### Governance
-
-#### GET /api/governance/proposals
-
-List active governance proposals.
-
-**Response:**
-```json
-{
-  "proposals": [
-    {
-      "id": "prop_123",
-      "title": "Add new blocked action: fork_bomb",
-      "description": "Proposal to block fork bomb attacks",
-      "proposer": "0x...",
-      "status": "active",
-      "votes_for": 1500000,
-      "votes_against": 200000,
-      "quorum": 1000000,
-      "ends_at": "2026-02-08T00:00:00Z"
-    }
-  ]
-}
-```
-
----
-
-#### POST /api/governance/vote
-
-Cast a vote on a proposal.
-
-**Request:**
-```json
-{
-  "proposal_id": "prop_123",
-  "vote": "for",
-  "voting_power": 10000
-}
-```
-
-**Response:**
-```json
-{
-  "success": true,
-  "proposal_id": "prop_123",
-  "vote": "for",
-  "voting_power": 10000,
-  "tx_hash": "0x..."
-}
-```
-
----
-
 ### Subscriptions
 
 #### GET /api/subscription
@@ -383,8 +328,7 @@ Get current subscription status.
     "agents": 3,
     "actions_today": 1542
   },
-  "renewal_date": "2026-03-01",
-  "token_discount": 10
+  "renewal_date": "2026-03-01"
 }
 ```
 
@@ -400,31 +344,6 @@ Upgrade subscription tier.
   "tier": "team",
   "payment_method": "stripe",
   "coupon_code": "LAUNCH20"
-}
-```
-
----
-
-### Token Holdings
-
-#### GET /api/token/holdings
-
-Get $KILLSWITCH token balance and benefits.
-
-**Query Parameters:**
-- `wallet_address` (required)
-
-**Response:**
-```json
-{
-  "wallet_address": "0x...",
-  "balance": 150000,
-  "tier": "gold",
-  "benefits": {
-    "discount_percent": 20,
-    "voting_power": 150000,
-    "governance_access": true
-  }
 }
 ```
 
@@ -492,46 +411,7 @@ Configure webhooks at `/settings` to receive real-time events.
 
 ---
 
-## SDK Examples
-
-### Python
-
-```python
-from killswitch import Client
-
-client = Client(api_key="ks_live_xxxxx")
-
-# Validate action
-result = client.assess("file_write", "/etc/passwd")
-if not result.allowed:
-    print(f"Blocked: {result.reasons}")
-
-# Kill agent
-client.kill("my-agent-123", reason="Emergency")
-
-# Get status
-status = client.status("my-agent-123")
-print(f"Risk score: {status.avg_risk_score}")
-```
-
-### TypeScript
-
-```typescript
-import { KillSwitch } from '@killswitch/sdk';
-
-const client = new KillSwitch({ apiKey: 'ks_live_xxxxx' });
-
-// Validate action
-const result = await client.assess('file_write', '/etc/passwd');
-if (!result.allowed) {
-  console.log('Blocked:', result.reasons);
-}
-
-// Kill agent
-await client.kill('my-agent-123', { reason: 'Emergency' });
-```
-
----
+See the [Python README](../packages/python/README.md). The TypeScript SDK is in `packages/sdk` and is not on npm.
 
 ## Related Documentation
 

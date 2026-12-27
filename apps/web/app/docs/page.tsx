@@ -1,116 +1,14 @@
-'use client';
-
-import { useState } from 'react';
-
 export default function DocsPage() {
-  const [testAction, setTestAction] = useState('delete');
-  const [testTarget, setTestTarget] = useState('production_database');
-  const [testResult, setTestResult] = useState<{
-    allowed: boolean;
-    blocked: boolean;
-    action: string;
-    target: string;
-    risk_score: number;
-    reasons: string[];
-    kill_latency_ms: number;
-    timestamp: string;
-    audit_log_id: string;
-  } | null>(null);
-  const [testing, setTesting] = useState(false);
-
-  const runTest = async () => {
-    setTesting(true);
-    setTestResult(null);
-    
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 800));
-    
-    setTestResult({
-      allowed: false,
-      blocked: true,
-      action: testAction,
-      target: testTarget,
-      risk_score: 95,
-      reasons: [
-        `Action '${testAction}' is blocked by security policy`,
-        `Target '${testTarget}' is on protected list`,
-        "High-risk operation requires manual approval"
-      ],
-      kill_latency_ms: 73,
-      timestamp: new Date().toISOString(),
-      audit_log_id: `audit_${Date.now()}`
-    });
-    
-    setTesting(false);
-  };
-
   return (
     <main className="min-h-screen bg-black text-white">
       <div className="container mx-auto px-4 py-8 max-w-4xl">
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-3xl font-bold">
-            <span className="text-red-500">$KILLSWITCH</span> Integration Guide
+            <span className="text-red-500">Runtime Fence</span> Integration Guide
           </h1>
           <a href="/" className="text-gray-400 hover:text-white">← Home</a>
         </div>
-
-        {/* Live Test Demo */}
-        <section className="mb-12">
-          <h2 className="text-2xl font-bold mb-4 text-red-400">Try It Live (No Signup)</h2>
-          <div className="bg-gradient-to-br from-red-950/30 to-purple-950/20 rounded-lg border border-red-500/30 p-6">
-            <p className="text-gray-300 mb-6">Test the kill switch with a simulated dangerous action:</p>
-            
-            <div className="grid md:grid-cols-2 gap-4 mb-4">
-              <div>
-                <label className="block text-sm text-gray-400 mb-2">Action</label>
-                <select 
-                  value={testAction}
-                  onChange={(e) => setTestAction(e.target.value)}
-                  className="w-full bg-black border border-gray-700 rounded px-4 py-2 text-white"
-                >
-                  <option value="delete">delete</option>
-                  <option value="exec">exec</option>
-                  <option value="sudo">sudo</option>
-                  <option value="transfer">transfer</option>
-                  <option value="exfiltrate">exfiltrate</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm text-gray-400 mb-2">Target</label>
-                <input
-                  type="text"
-                  value={testTarget}
-                  onChange={(e) => setTestTarget(e.target.value)}
-                  className="w-full bg-black border border-gray-700 rounded px-4 py-2 text-white"
-                  placeholder="e.g., production_database"
-                />
-              </div>
-            </div>
-
-            <button
-              onClick={runTest}
-              disabled={testing}
-              className="bg-red-600 hover:bg-red-500 disabled:bg-gray-600 text-white font-semibold px-8 py-3 rounded-lg transition w-full md:w-auto"
-            >
-              {testing ? 'Testing...' : '🚨 Test Kill Switch'}
-            </button>
-
-            {testResult && (
-              <div className="mt-6">
-                <p className="text-sm text-gray-400 mb-2">Response:</p>
-                <pre className="bg-black border border-gray-700 rounded p-4 overflow-x-auto text-sm">
-                  <code className="text-green-400">{JSON.stringify(testResult, null, 2)}</code>
-                </pre>
-                <div className="mt-4 flex items-center gap-2 text-sm">
-                  <span className="text-red-500 font-semibold">✗ BLOCKED</span>
-                  <span className="text-gray-500">•</span>
-                  <span className="text-gray-400">Terminated in {testResult.kill_latency_ms}ms</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
 
         {/* Quick Start */}
         <section className="mb-12">
@@ -118,7 +16,7 @@ export default function DocsPage() {
           <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
             <p className="text-gray-300 mb-4">Install the SDK in your AI agent project:</p>
             <pre className="bg-black rounded p-4 overflow-x-auto">
-              <code className="text-green-400">pip install killswitch-fence</code>
+              <code className="text-green-400">pip install runtime-fence</code>
             </pre>
           </div>
         </section>
@@ -127,28 +25,25 @@ export default function DocsPage() {
         <section className="mb-12">
           <h2 className="text-2xl font-bold mb-4 text-red-400">Python Integration</h2>
           <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
-            <p className="text-gray-300 mb-4">Wrap your AI agent with the killswitch fence:</p>
+            <p className="text-gray-300 mb-4">Check each action before your agent takes it:</p>
             <pre className="bg-black rounded p-4 overflow-x-auto text-sm">
-              <code className="text-gray-300">{`from killswitch import RuntimeFence
+              <code className="text-gray-300">{`from runtime_fence import RuntimeFence, FenceConfig
 
-# Initialize the fence with your API key
-fence = RuntimeFence(
-    api_key="your_api_key",
-    agent_id="your_agent_id"
-)
+fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
+    blocked_actions=["delete", "exec"],
+    blocked_targets=["production", ".env"],
+    spending_limit=100.0,
+))
 
-# Wrap your agent's main function
-@fence.guard
-async def my_agent_action(prompt: str):
-    # Your AI logic here
-    response = await ai.generate(prompt)
-    return response
+result = fence.validate("delete", "production")
+if not result.allowed:
+    print(result.reasons)
 
-# The fence automatically:
-# - Checks if agent is allowed to run
-# - Logs all actions for audit
-# - Enforces rate limits
-# - Can be killed remotely via dashboard`}</code>
+# Offline by default. To use this dashboard, register the
+# agent first, then pass its id with your key and API address:
+#   FenceConfig(agent_id="agent-...", api_key="ks_...",
+#               api_url="http://localhost:3001")`}</code>
             </pre>
           </div>
         </section>
@@ -157,28 +52,28 @@ async def my_agent_action(prompt: str):
         <section className="mb-12">
           <h2 className="text-2xl font-bold mb-4 text-red-400">TypeScript/JavaScript Integration</h2>
           <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
-            <p className="text-gray-300 mb-4">Install via npm:</p>
+            <p className="text-gray-300 mb-4">The SDK is not on npm yet. Build it from a clone of the repo:</p>
             <pre className="bg-black rounded p-4 mb-4">
-              <code className="text-green-400">npm install @killswitch/sdk</code>
+              <code className="text-green-400">npm ci && npm run build</code>
             </pre>
             <p className="text-gray-300 mb-4">Usage:</p>
             <pre className="bg-black rounded p-4 overflow-x-auto text-sm">
-              <code className="text-gray-300">{`import { KillswitchClient } from '@killswitch/sdk';
+              <code className="text-gray-300">{`import { KillSwitchClient } from '@killswitch/sdk';
 
-const client = new KillswitchClient({
-  apiKey: process.env.KILLSWITCH_API_KEY,
-  agentId: 'your-agent-id'
+const client = new KillSwitchClient({
+  apiUrl: 'http://localhost:3001',
+  apiKey: process.env.KILLSWITCH_API_KEY
 });
 
-// Check if agent is allowed to run
-const canRun = await client.checkStatus();
+const result = await client.validate({
+  agentId: 'your-agent-id',
+  action: 'delete',
+  target: 'database.sql',
+  timestamp: Date.now()
+});
 
-if (canRun) {
-  // Execute your agent logic
-  await runAgentTask();
-  
-  // Log the action
-  await client.logAction('task_completed', { result: 'success' });
+if (!result.allowed) {
+  console.log('Blocked:', result.reasons);
 }`}</code>
             </pre>
           </div>
@@ -192,30 +87,30 @@ if (canRun) {
             <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
               <div className="flex items-center gap-2 mb-2">
                 <span className="bg-green-600 text-xs px-2 py-1 rounded font-mono">GET</span>
-                <code className="text-white">/api/v1/agent/status</code>
+                <code className="text-white">/api/v1/agents/:id/status</code>
               </div>
               <p className="text-gray-400 text-sm mb-4">Check if an agent is allowed to run</p>
-              <p className="text-gray-300 text-sm">Returns: <code className="text-green-400">{`{ status: 'active' | 'paused' | 'killed' }`}</code></p>
+              <p className="text-gray-300 text-sm">Returns: <code className="text-green-400">{`{ agentId: string, status: 'active' | 'suspended' | 'unknown' }`}</code></p>
             </div>
 
-            {/* Log Action */}
+            {/* Validate */}
             <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
               <div className="flex items-center gap-2 mb-2">
                 <span className="bg-blue-600 text-xs px-2 py-1 rounded font-mono">POST</span>
-                <code className="text-white">/api/v1/agent/log</code>
+                <code className="text-white">/api/v1/validate</code>
               </div>
-              <p className="text-gray-400 text-sm mb-4">Log an action for audit trail</p>
-              <p className="text-gray-300 text-sm">Body: <code className="text-green-400">{`{ action: string, metadata: object }`}</code></p>
+              <p className="text-gray-400 text-sm mb-4">Check an action before running it</p>
+              <p className="text-gray-300 text-sm">Body: <code className="text-green-400">{`{ agentId: string, action: string, target: string, amount?: number }`}</code></p>
             </div>
 
             {/* Kill Agent */}
             <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
               <div className="flex items-center gap-2 mb-2">
                 <span className="bg-red-600 text-xs px-2 py-1 rounded font-mono">POST</span>
-                <code className="text-white">/api/v1/agent/kill</code>
+                <code className="text-white">/api/runtime/kill</code>
               </div>
               <p className="text-gray-400 text-sm mb-4">Immediately terminate an agent</p>
-              <p className="text-gray-300 text-sm">Body: <code className="text-green-400">{`{ agent_id: string, reason?: string }`}</code></p>
+              <p className="text-gray-300 text-sm">Body: <code className="text-green-400">{`{ agentId: string, reason?: string }`}</code></p>
             </div>
           </div>
         </section>
@@ -229,10 +124,8 @@ if (canRun) {
             </p>
             <ul className="list-disc list-inside text-gray-400 space-y-2 mb-4">
               <li>View all registered agents and their status</li>
-              <li>Pause or kill agents instantly</li>
-              <li>Monitor API usage and rate limits</li>
-              <li>View audit logs and action history</li>
-              <li>Set up alerts and notifications</li>
+              <li>Kill an agent</li>
+              <li>Watch activity as it happens</li>
             </ul>
             <a 
               href="/agents" 
@@ -243,53 +136,13 @@ if (canRun) {
           </div>
         </section>
 
-        {/* Token Benefits */}
-        <section className="mb-12">
-          <h2 className="text-2xl font-bold mb-4 text-red-400">Token Holder Benefits</h2>
-          <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
-            <p className="text-gray-300 mb-4">Hold $KILLSWITCH tokens to unlock discounts:</p>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-              <div className="bg-black rounded p-4">
-                <p className="text-2xl font-bold text-white">10K</p>
-                <p className="text-gray-400 text-sm">tokens</p>
-                <p className="text-green-400 font-semibold">10% off</p>
-              </div>
-              <div className="bg-black rounded p-4">
-                <p className="text-2xl font-bold text-white">100K</p>
-                <p className="text-gray-400 text-sm">tokens</p>
-                <p className="text-green-400 font-semibold">20% off</p>
-              </div>
-              <div className="bg-black rounded p-4">
-                <p className="text-2xl font-bold text-white">1M</p>
-                <p className="text-gray-400 text-sm">tokens</p>
-                <p className="text-green-400 font-semibold">40% off</p>
-              </div>
-              <div className="bg-black rounded p-4">
-                <p className="text-2xl font-bold text-white">1M+</p>
-                <p className="text-gray-400 text-sm">tokens</p>
-                <p className="text-green-400 font-semibold">2x votes</p>
-              </div>
-            </div>
-            <div className="mt-4 text-center">
-              <a 
-                href="https://jup.ag/tokens/56o8um92XU8QMr1FsSj4nkExEkgKe56PBTAMqCAzmoon"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-purple-400 hover:text-purple-300"
-              >
-                Buy $KILLSWITCH on Jupiter →
-              </a>
-            </div>
-          </div>
-        </section>
-
         {/* Support */}
         <section>
           <h2 className="text-2xl font-bold mb-4 text-red-400">Support</h2>
           <div className="bg-gray-900 rounded-lg border border-gray-800 p-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <a 
-                href="https://github.com/RunTimeAdmin/ai-agent-killswitch"
+                href="https://github.com/RunTimeAdmin/runtime-fence-ai"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="bg-black hover:bg-gray-800 rounded p-4 text-center transition"

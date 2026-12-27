@@ -8,7 +8,7 @@ without writing custom YAML policies.
 Usage:
     from runtime_fence import RuntimeFence, FenceConfig
     
-    config = FenceConfig(preset="coding-assistant")
+    config = FenceConfig(agent_id="my-agent", preset="coding-assistant")
     fence = RuntimeFence(config)
 """
 
@@ -38,7 +38,7 @@ def _coding_assistant() -> FencePolicy:
         blocked_targets=[
             "/etc/shadow", "/etc/passwd", "~/.ssh/*",
             "*.pem", "*.key", "*.p12", "*.pfx",
-            ".env", ".env.*",
+            ".env",
             "~/.aws/*", "~/.config/gcloud/*",
         ],
         spending=SpendingPolicy(

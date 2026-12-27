@@ -12,7 +12,6 @@ from typing import Optional, List
 from dataclasses import dataclass
 from enum import Enum
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("fence_alerts")
 
 

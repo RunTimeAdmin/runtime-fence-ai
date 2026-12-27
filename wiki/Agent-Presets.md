@@ -1,6 +1,6 @@
 # Agent Presets
 
-Pre-configured $KILLSWITCH settings for common AI agent types.
+Pre-configured Runtime Fence settings for common AI agent types.
 
 ## Available Presets
 
@@ -107,7 +107,7 @@ from runtime_fence import RuntimeFence, FenceConfig
 # Use a preset
 config = FenceConfig(
     agent_id="my-agent",
-    preset="coding"  # Use coding assistant preset
+    preset="coding-assistant"  # Use coding assistant preset
 )
 
 fence = RuntimeFence(config)
@@ -137,7 +137,7 @@ You can create custom presets by starting with a base preset and adding/removing
 ```python
 config = FenceConfig(
     agent_id="my-custom-agent",
-    preset="coding",  # Start with coding preset
+    preset="coding-assistant",  # Start with coding preset
     blocked_actions=["exec", "shell", "rm", "my_custom_action"],  # Add more
     blocked_targets=[".env", ".ssh", "my_sensitive_file"]  # Add more
 )

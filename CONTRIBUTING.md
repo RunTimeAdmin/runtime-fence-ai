@@ -1,6 +1,6 @@
-# Contributing to $KILLSWITCH
+# Contributing to Runtime Fence
 
-Thank you for your interest in contributing to $KILLSWITCH!
+Thank you for your interest in contributing to Runtime Fence!
 
 ## Code of Conduct
 
@@ -64,11 +64,11 @@ cd runtime-fence-ai
 
 # Install dependencies
 npm install
-pip install -r requirements.txt
+pip install -e "packages/python[dev,policy,langchain]"
 
 # Run tests
 npm test
-pytest
+pytest packages/python
 ```
 
 ## Security

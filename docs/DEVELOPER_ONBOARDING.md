@@ -1,8 +1,8 @@
-# $KILLSWITCH Protocol - Developer Onboarding Guide
+# Runtime Fence - Developer Onboarding Guide
 
-## Welcome to $KILLSWITCH Protocol
+## Welcome to Runtime Fence
 
-Thank you for joining our mission to make AI agents safe and controllable. This guide will help you get started contributing to Runtime Fence and the broader $KILLSWITCH Protocol ecosystem.
+Thank you for joining our mission to make AI agents safe and controllable. This guide will help you get started contributing to Runtime Fence and the broader Runtime Fence ecosystem.
 
 ## Table of Contents
 
@@ -35,18 +35,18 @@ Before you start, make sure you have:
 
 ```bash
 # Clone the repository
-git clone https://github.com/RunTimeAdmin/ai-agent-killswitch.git
-cd ai-agent-killswitch
+git clone https://github.com/RunTimeAdmin/runtime-fence-ai.git
+cd runtime-fence-ai
 
 # Install Python dependencies
-pip install -r requirements.txt
+pip install -e "packages/python[dev,policy,langchain]"
 
 # Install Node.js dependencies
 cd sdk/typescript
 npm install
 
 # Run tests
-pytest tests/
+pytest packages/python
 npm test
 ```
 
@@ -59,7 +59,7 @@ from runtime_fence import RuntimeFence
 
 # Initialize Runtime Fence
 fence = RuntimeFence(
-    api_key="your_api_key_here",  # Get from runtimefence.com
+    api_key="your_api_key_here",  # Shown once when you create an account
     environment="development"
 )
 
@@ -182,11 +182,11 @@ Reason: Critical system file access blocked
 ```bash
 # Fork the repository on GitHub first
 # Then clone your fork
-git clone https://github.com/YOUR_USERNAME/ai-agent-killswitch.git
-cd ai-agent-killswitch
+git clone https://github.com/YOUR_USERNAME/runtime-fence-ai.git
+cd runtime-fence-ai
 
 # Add upstream remote
-git remote add upstream https://github.com/RunTimeAdmin/ai-agent-killswitch.git
+git remote add upstream https://github.com/RunTimeAdmin/runtime-fence-ai.git
 ```
 
 ### Step 2: Set Up Python Environment
@@ -203,10 +203,10 @@ venv\Scripts\activate
 
 # Install dependencies
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e "packages/python[dev,policy,langchain]"
 
 # Install development dependencies
-pip install -r requirements-dev.txt
+# (already included above)
 ```
 
 ### Step 3: Set Up Node.js Environment
@@ -233,7 +233,7 @@ cp .env.example .env
 
 # Edit .env file with your settings
 # Required variables:
-# - API_KEY: Get from https://runtimefence.com
+# - API_KEY: Shown once when you create an account
 # - ENVIRONMENT: development | staging | production
 # - LOG_LEVEL: debug | info | warning | error
 ```
@@ -486,30 +486,13 @@ pytest --cov=runtime_fence --cov-report=html tests/
 ### Community Resources
 
 - **GitHub Discussions**: Ask questions, share ideas
-- **Wiki**: https://github.com/RunTimeAdmin/ai-agent-killswitch/wiki
+- **Wiki**: https://github.com/RunTimeAdmin/runtime-fence-ai/wiki
 - **Twitter**: @DeFiAuditCCIE
 
 ### Contact
 
 - **Security Issues**: security@runtimefence.com
 - **General Questions**: GitHub Discussions
-
----
-
-## $KILLSWITCH Token
-
-**Contract**: `56o8um92XU8QMr1FsSj4nkExEkgKe56PBTAMqCAzmoon`
-
-[Buy on Jupiter](https://jup.ag/tokens/56o8um92XU8QMr1FsSj4nkExEkgKe56PBTAMqCAzmoon)
-
-### Token Holder Benefits
-
-| Holdings | Discount | Governance |
-|----------|----------|------------|
-| 1,000+ | - | Vote on proposals |
-| 10,000+ | 10% off | Vote on proposals |
-| 100,000+ | 20% off | Vote on proposals |
-| 1,000,000+ | 40% off | 2x voting power |
 
 ---
 

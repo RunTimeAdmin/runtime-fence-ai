@@ -3,6 +3,7 @@ Runtime Fence - System Tray Application
 One-click control for non-technical users.
 """
 
+import logging
 import sys
 import threading
 import webbrowser
@@ -169,6 +170,7 @@ Allowed Requests: {status['allowed_count']}
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
     print("""
     ╔══════════════════════════════════════════════════════════════╗
     ║           RUNTIME FENCE - SYSTEM TRAY                        ║

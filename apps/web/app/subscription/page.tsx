@@ -250,14 +250,6 @@ export default function SubscriptionPage() {
               <span className="text-xl">💳</span>
               <span>Credit Card (Stripe)</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl">◎</span>
-              <span>Solana (SOL)</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl">💵</span>
-              <span>USDC on Solana</span>
-            </div>
           </div>
         </div>
           </>

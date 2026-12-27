@@ -1,6 +1,6 @@
 # Troubleshooting & FAQ
 
-Common issues, solutions, and frequently asked questions for $KILLSWITCH.
+Common issues, solutions, and frequently asked questions for Runtime Fence.
 
 ---
 
@@ -21,7 +21,7 @@ Common issues, solutions, and frequently asked questions for $KILLSWITCH.
 
 **Error:**
 ```
-ERROR: Could not find a version that satisfies the requirement killswitch-agent
+ERROR: Could not find a version that satisfies the requirement runtime-fence
 ```
 
 **Solution:**
@@ -33,8 +33,8 @@ python --version
 pip install --upgrade pip
 
 # Install from source
-git clone https://github.com/RunTimeAdmin/ai-agent-killswitch.git
-cd ai-agent-killswitch/packages/python
+git clone https://github.com/RunTimeAdmin/runtime-fence-ai.git
+cd runtime-fence-ai/packages/python
 pip install -e .
 ```
 
@@ -117,21 +117,7 @@ sudo ./install_fence.sh
 
 ### JWT token expired
 
-**Error:**
-```json
-{"error": {"code": "TOKEN_EXPIRED", "message": "JWT token has expired"}}
-```
-
-**Solution:**
-```python
-# Refresh token before expiry
-from killswitch import Client
-
-client = Client(api_key="ks_live_xxxxx")
-
-# Auto-refresh is built in, but you can force it:
-client.refresh_token()
-```
+Tokens last 24 hours. Log in again, or call `POST /api/auth/refresh` before the old one expires. API keys don't expire.
 
 ---
 
@@ -139,16 +125,11 @@ client.refresh_token()
 
 **Error:**
 ```
-Access to fetch at 'https://api.runtimefence.com' has been blocked by CORS policy
+Access to fetch at 'http://localhost:3001' has been blocked by CORS policy
 ```
 
 **Solution:**
 - Use backend proxy for API calls
-- Or use the SDK which handles CORS:
-  ```typescript
-  import { KillSwitch } from '@killswitch/sdk';
-  const client = new KillSwitch({ apiKey: 'ks_live_xxxxx' });
-  ```
 
 ---
 
@@ -163,7 +144,9 @@ BlockedError: Action 'file_read' was blocked. Reasons: ['Target matches blocked 
 
 **Diagnosis:**
 ```python
-from killswitch import fence
+from runtime_fence import RuntimeFence, FenceConfig
+
+fence = RuntimeFence(FenceConfig(agent_id="my-agent"))
 
 # Check what's blocked
 result = fence.validate("file_read", "/path/to/file")
@@ -240,23 +223,7 @@ TimeoutError: Request to validation API timed out after 5000ms
 ```
 
 **Solutions:**
-1. Implement backoff:
-   ```python
-   import time
-   from killswitch import fence, RateLimitError
-   
-   try:
-       result = fence.validate(action, target)
-   except RateLimitError as e:
-       time.sleep(e.retry_after)
-       result = fence.validate(action, target)
-   ```
-2. Upgrade subscription tier for higher limits
-3. Enable local caching:
-   ```python
-   fence.config.cache_validations = True
-   fence.config.cache_ttl_seconds = 60
-   ```
+Wait a minute and try again. The API answers 429 until the window resets.
 
 ---
 
@@ -329,40 +296,15 @@ TimeoutError: Request to validation API timed out after 5000ms
 
 ## Integration Problems
 
-### LangChain callback not firing
+### LangChain
 
-**Problem:** KillSwitchCallbackHandler not intercepting calls
-
-**Solution:**
-```python
-from langchain.callbacks.manager import CallbackManager
-from killswitch.integrations.langchain import KillSwitchCallbackHandler
-
-# Create callback handler
-ks_callback = KillSwitchCallbackHandler(agent_id="langchain")
-
-# Attach via CallbackManager
-callback_manager = CallbackManager([ks_callback])
-
-# Pass to LLM
-llm = OpenAI(callback_manager=callback_manager)
-```
+See the LangChain section of the [Python README](../packages/python/README.md).
 
 ---
 
 ### OpenAI function calls not protected
 
-**Problem:** Function calling bypasses fence
-
-**Solution:**
-```python
-# Wrap the function execution, not the API call
-@fence.wrap_function("function_call", "openai_functions")
-def execute_function(name: str, args: dict):
-    if name == "get_weather":
-        return get_weather(**args)
-    # ... etc
-```
+Wrap the function that does the work, not the API call. Call `fence.validate(action, target)` first and stop if `allowed` is false.
 
 ---
 
@@ -431,28 +373,6 @@ We DO NOT store:
 
 ---
 
-### Token Questions
-
-**Q: Do I need $KILLSWITCH tokens to use the service?**
-
-A: No. The service works with USD subscriptions. Tokens provide optional benefits:
-- Subscription discounts (10-40%)
-- Governance voting rights
-- Priority support access
-
----
-
-**Q: How do token discounts work?**
-
-A: Hold tokens in your connected wallet:
-- 10,000+ tokens = 10% discount
-- 100,000+ tokens = 20% discount
-- 1,000,000+ tokens = 40% discount
-
-Discount applied automatically at checkout.
-
----
-
 ### Security Questions
 
 **Q: What if my API key is leaked?**
@@ -467,7 +387,6 @@ A: Immediately:
 **Q: Can I use this in production?**
 
 A: Yes. The platform is production-ready:
-- 82 tests passing
 - SPIFFE/SPIRE identity integration
 - SOC2/ISO 27001 compliance ready
 - <100ms latency
@@ -504,7 +423,7 @@ A: Yes. 14-day money-back guarantee on all subscription tiers. Contact support@r
 
 - **Discord:** [discord.gg/killswitch](https://discord.gg/killswitch)
 - **Email:** support@runtimefence.com
-- **GitHub Issues:** [Create an issue](https://github.com/RunTimeAdmin/ai-agent-killswitch/issues)
+- **GitHub Issues:** [Create an issue](https://github.com/RunTimeAdmin/runtime-fence-ai/issues)
 
 ---
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# $KILLSWITCH Pre-commit Hook
+# Runtime Fence Pre-commit Hook
 # Prevents accidental commits of secrets
 
 echo "Running secret scan..."

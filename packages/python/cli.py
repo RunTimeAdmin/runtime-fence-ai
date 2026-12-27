@@ -10,9 +10,9 @@ import json
 import urllib.request
 from importlib.metadata import version, PackageNotFoundError
 
-__version__ = "1.0.0"
+__version__ = "1.2.0"
 PYPI_URL = "https://pypi.org/pypi/runtime-fence/json"
-GITHUB_RELEASES = "https://api.github.com/repos/Protocol14019/ai-agent-killswitch/releases/latest"
+GITHUB_RELEASES = "https://api.github.com/repos/RunTimeAdmin/runtime-fence-ai/releases/latest"
 
 
 def get_installed_version() -> str:
@@ -146,7 +146,7 @@ def cmd_start(args):
         from fence_tray import main
         main()
     except ImportError:
-        print("Tray app not available. Run: fence-tray")
+        print("Tray app not available. Install it with: pip install runtime-fence[desktop]")
 
 
 def cmd_scan(args):

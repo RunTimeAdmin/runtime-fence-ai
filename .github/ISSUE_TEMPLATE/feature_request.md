@@ -1,6 +1,6 @@
 ---
 name: Feature Request
-about: Suggest a feature for $KILLSWITCH
+about: Suggest a feature for Runtime Fence
 title: '[FEATURE] '
 labels: enhancement
 assignees: ''

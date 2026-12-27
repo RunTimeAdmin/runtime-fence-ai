@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import { api } from '../../../lib/api';
 
 interface RuntimeInstance {
   id: string;
@@ -42,14 +43,11 @@ export default function RuntimePage() {
   const killInstance = async (id: string) => {
     if (!confirm('Terminate this Runtime Fence instance?')) return;
     try {
-      await fetch('/api/runtime/kill', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agentId: id, reason: 'Manual termination' })
-      });
+      await api.post('/api/runtime/kill', { agentId: id, reason: 'Manual termination' });
       setInstances(instances.map(i => i.id === id ? { ...i, status: 'terminated' } : i));
     } catch (err) {
       console.error('Kill failed:', err);
+      alert(`Kill not confirmed: ${err instanceof Error ? err.message : 'no answer from the API'}`);
     }
   };
 
@@ -73,10 +71,9 @@ export default function RuntimePage() {
   return (
     <main className="min-h-screen bg-gray-900 text-white">
       <nav className="flex justify-between items-center p-6 border-b border-gray-800">
-        <Link href="/" className="text-2xl font-bold text-red-500">KILLSWITCH</Link>
+        <Link href="/" className="text-2xl font-bold text-red-500">RUNTIME FENCE</Link>
         <div className="flex gap-4">
           <Link href="/dashboard" className="text-gray-400 hover:text-white">Dashboard</Link>
-          <Link href="/dashboard/token" className="text-gray-400 hover:text-white">Token</Link>
           <Link href="/dashboard/runtime" className="text-white">Runtime</Link>
           <Link href="/dashboard/audit" className="text-gray-400 hover:text-white">Audit</Link>
         </div>

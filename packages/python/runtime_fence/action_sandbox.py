@@ -90,8 +90,11 @@ class ActionSandbox:
             max_data_bytes: Maximum data transfer per action
             allowed_protocols: Allowed URL protocols (default: http, https)
         """
-        self._allowed_domains = set(allowed_domains) if allowed_domains else None
-        self._blocked_domains = set(blocked_domains or [])
+        self._allowed_domains = (
+            {d.lower() for d in allowed_domains}
+            if allowed_domains is not None else None
+        )
+        self._blocked_domains = {d.lower() for d in blocked_domains or []}
         self._max_data_bytes = max_data_bytes
         self._allowed_protocols = set(allowed_protocols or ["http", "https"])
         
@@ -144,7 +147,7 @@ class ActionSandbox:
                 result.blocked_reason = f"Data volume {int(data_bytes)} bytes far exceeds limit"
         
         # Also check target as URL if it looks like one
-        if target.startswith(("http://", "https://", "ftp://", "ws://", "wss://")):
+        if target.lower().startswith(("http://", "https://", "ftp://", "ws://", "wss://")):
             self._check_url(target, result)
         
         # Check target as file path if it looks like one
@@ -202,7 +205,13 @@ class ActionSandbox:
             result.blocked_reason = f"Blocked protocol: {parsed.scheme}"
             return
         
-        hostname = parsed.hostname or ""
+        # Clients disagree on whether "a.com\\@b.com" goes to a.com or b.com
+        if "\\" in url and "://" in url:
+            result.safe = False
+            result.blocked_reason = f"Backslash in URL: {url[:100]}"
+            return
+
+        hostname = (parsed.hostname or "").rstrip(".")
         
         # SSRF: Check for internal/private IPs
         try:
@@ -229,7 +238,10 @@ class ActionSandbox:
             return
         
         # Domain blocklist
-        if hostname.lower() in self._blocked_domains:
+        if any(
+            hostname == d or hostname.endswith("." + d)
+            for d in self._blocked_domains
+        ):
             result.safe = False
             result.blocked_reason = f"Blocked domain: {hostname}"
             return
@@ -237,8 +249,8 @@ class ActionSandbox:
         # Domain allowlist (if configured)
         if self._allowed_domains is not None:
             if hostname.lower() not in self._allowed_domains:
-                result.warnings.append(f"Domain not in allowlist: {hostname}")
-                result.risk_score = max(result.risk_score, 60)
+                result.safe = False
+                result.blocked_reason = f"Domain not in allowlist: {hostname}"
     
     def _check_command(self, command: str, result: SimulationResult):
         """Validate command safety."""

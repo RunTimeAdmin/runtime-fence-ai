@@ -1,14 +1,14 @@
 # AI Agent Security Manifest Template
 
 **Version:** 1.0  
-**Protocol:** $KILLSWITCH  
+**Protocol:** Runtime Fence  
 **Identity Provider:** SPIFFE/SPIRE
 
 ---
 
 ## Overview
 
-The Security Manifest is the contract between an agent owner and the $KILLSWITCH network. It defines exactly what "normal" looks like so Staked Oracles can detect "broken" and execute instant revocation.
+The Security Manifest is the contract between an agent owner and the Runtime Fence network. It defines exactly what "normal" looks like so Oracles can detect "broken" and execute instant revocation.
 
 **If the agent breaks these rules, Oracles pull the plug. No phone calls, no meetings—just instant SPIFFE ID revocation.**
 
@@ -119,7 +119,7 @@ Prevents bugs or hacks from draining treasury before humans wake up.
 
 ## Section 3: Behavioral Anomaly Thresholds
 
-Where Staked Oracles earn their fees. They monitor agent metadata for hijacking signatures.
+Oracles monitor agent metadata for hijacking signatures.
 
 | Parameter | Description | Trigger |
 |-----------|-------------|---------|
@@ -389,25 +389,6 @@ risk_accumulator:
 
 ---
 
-## Token Holder Governance
-
-Token holders vote on manifest standards, NOT individual kills.
-
-**What token holders control:**
-
-1. **Standard Templates** - Vote on "Gold Standard" manifests per industry
-2. **Threshold Adjustments** - Increase/decrease velocity limits during volatility
-3. **New Metrics** - Add detection checks when new attack vectors emerge
-4. **Oracle Elections** - Vote on which Oracles can validate manifests
-
-**What token holders DON'T control:**
-
-- Individual kill decisions (Oracles handle this)
-- Real-time enforcement (sub-500ms, no voting)
-- Agent-specific configurations (owner sets these)
-
----
-
 ## Real-World Scenario
 
 **Attack:** Prompt injection tricks `Alpha-7` into sending 50 BTC to attacker wallet.
@@ -420,7 +401,7 @@ Bot initiates 50 BTC transfer
 → Money gone
 ```
 
-**$KILLSWITCH Security:**
+**Runtime Fence Security:**
 ```
 Bot initiates 50 BTC transfer
 → Manifest Rule 2: Exceeds $5,000 limit
@@ -435,6 +416,4 @@ Bot initiates 50 BTC transfer
 
 ## Related Documentation
 
-- [Oracle Staking Model](Oracle-Staking-Model.md)
-- [False Positive Recourse](False-Positive-Recourse.md)
 - [API Reference](API-Reference.md)

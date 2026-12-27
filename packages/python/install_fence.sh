@@ -41,7 +41,7 @@ mkdir -p "$INSTALL_DIR"
 
 # Copy files
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cp "$SCRIPT_DIR/runtime_fence.py" "$INSTALL_DIR/"
+cp -R "$SCRIPT_DIR/runtime_fence" "$INSTALL_DIR/"
 cp "$SCRIPT_DIR/fence_proxy.py" "$INSTALL_DIR/"
 cp "$SCRIPT_DIR/agent_scanner.py" "$INSTALL_DIR/"
 cp "$SCRIPT_DIR/fence_tray.py" "$INSTALL_DIR/"

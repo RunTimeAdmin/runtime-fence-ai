@@ -113,7 +113,7 @@
 │  /                    Landing page                              │
 │  /agents              Agent dashboard + kill controls           │
 │  /subscription        Pricing + tier management                 │
-
+│  /login               Email and password, against the API       │
 │  /admin               Metrics + user management                 │
 └────────────────────────────────────────────────────────────────┘
                                 │
@@ -121,32 +121,25 @@
 ┌────────────────────────────────────────────────────────────────┐
 │                        API LAYER (Next.js)                      │
 ├────────────────────────────────────────────────────────────────┤
-│  /api/auth            Wallet-based JWT auth                     │
-│  /api/kill            SPIFFE revocation endpoint                │
 │  /api/health          System status                             │
-
 └────────────────────────────────────────────────────────────────┘
                                 │
                                 ▼
 ┌────────────────────────────────────────────────────────────────┐
 │                        SERVICES                                 │
 ├────────────────────────────────────────────────────────────────┤
-│  SpiffeIdentityService    Agent registration + SVID issuance   │
-│  CircuitBreaker           Auto-kill on anomalies               │
-│  ImmutableAuditLogger     Hash-chained audit trail             │
-│  useAuth                  Session management                   │
+│  services/api         Express: login, agents, kill, WebSocket  │
 └────────────────────────────────────────────────────────────────┘
                                 │
                                 ▼
 ┌────────────────────────────────────────────────────────────────┐
 │                        DATABASE (Supabase)                      │
 ├────────────────────────────────────────────────────────────────┤
-│  users                 Wallet addresses + tiers                 │
-│  agent_identities      SPIFFE registry                          │
+│  users                 Accounts, API keys, tiers                │
+│  agents                Agents and who owns them                 │
 │  kill_signals          Real-time broadcast                      │
 │  audit_logs            Immutable trail                          │
-
-│  subscriptions         Stripe + crypto payments                 │
+│  subscriptions         Stripe payments                          │
 └────────────────────────────────────────────────────────────────┘
                                 │
                                 ▼
@@ -161,8 +154,8 @@
 │                                                              │
 │  ┌─────────────────────────────────────────────────────┐   │
 │  │  AUTHENTICATION                                      │   │
-│  │  • Phantom wallet signature                          │   │
-│  │  • JWT tokens (7-day expiry)                         │   │
+│  │  • Email and password, or API key                    │   │
+│  │  • JWT tokens (24-hour expiry)                       │   │
 │  │  • SPIFFE IDs for agents                             │   │
 │  └─────────────────────────────────────────────────────┘   │
 │                            │                                 │

@@ -8,7 +8,7 @@ This page documents security improvements identified from network security (CCIE
 
 ## TL;DR
 
-$KILLSWITCH implements a Policy Enforcement Point (PEP) for AI. All identified gaps have been addressed.
+Runtime Fence implements a Policy Enforcement Point (PEP) for AI. All identified gaps have been addressed.
 
 ## Security Modules Summary
 

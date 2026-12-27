@@ -1,7 +1,7 @@
 import './globals.css'
 
 export const metadata = {
-  title: '$KILLSWITCH - AI Agent Safety',
+  title: 'Runtime Fence - AI Agent Safety',
   description: 'Because every AI needs an off switch.',
 }
 

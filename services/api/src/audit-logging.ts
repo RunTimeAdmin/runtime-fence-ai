@@ -84,40 +84,6 @@ export function verifyAuditChain(entries: any[]): { valid: boolean; broken_at?: 
   return { valid: true };
 }
 
-/**
- * Export audit logs to S3 (optional - only if AWS SDK is available)
- */
-export async function exportAuditToS3(
-  entries: any[],
-  bucket: string,
-  key: string
-): Promise<boolean> {
-  // Only if AWS SDK is available
-  try {
-    const { S3Client, PutObjectCommand } = await import('@aws-sdk/client-s3');
-    const client = new S3Client({});
-
-    const payload = JSON.stringify({
-      exported_at: new Date().toISOString(),
-      entry_count: entries.length,
-      chain_valid: verifyAuditChain(entries).valid,
-      entries,
-    });
-
-    await client.send(new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: payload,
-      ContentType: 'application/json',
-    }));
-
-    return true;
-  } catch (e) {
-    console.error('S3 export failed:', e);
-    return false;
-  }
-}
-
 const router = Router();
 
 // Audit log entry structure

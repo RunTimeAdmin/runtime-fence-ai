@@ -47,6 +47,10 @@ class ThresholdPersistence:
 
         self._db_path = db_path
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
+        # Without these every action waits for a disk flush (240 ms on a hard
+        # disk). A power cut can lose the last few counts, not the database.
+        self._conn.execute('PRAGMA journal_mode=WAL')
+        self._conn.execute('PRAGMA synchronous=NORMAL')
         self._init_schema()
 
     def _init_schema(self):

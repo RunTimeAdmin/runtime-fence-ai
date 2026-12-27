@@ -15,7 +15,7 @@ const JWT_SECRET_VALID: string = JWT_SECRET;
 const JWT_EXPIRES = '24h';
 
 // In-memory user store (fallback when Supabase is not configured)
-interface User {
+export interface User {
   id: string;
   email: string;
   passwordHash: string;
@@ -58,16 +58,17 @@ export function generateToken(user: User): string {
     { 
       id: user.id, 
       email: user.email, 
-      role: user.role 
+      role: user.role,
+      jti: crypto.randomUUID() // two tokens made in the same second must differ
     },
     JWT_SECRET_VALID,
     { expiresIn: JWT_EXPIRES }
   );
 }
 
-export function verifyToken(token: string): { id: string; email: string; role: string } | null {
+export function verifyToken(token: string): { id: string; email: string; role: string; exp: number } | null {
   try {
-    return jwt.verify(token, JWT_SECRET_VALID) as { id: string; email: string; role: string };
+    return jwt.verify(token, JWT_SECRET_VALID) as { id: string; email: string; role: string; exp: number };
   } catch {
     return null;
   }
@@ -80,28 +81,32 @@ export function verifyToken(token: string): { id: string; email: string; role: s
 // In-memory fallback blacklist
 const tokenBlacklist = new Set<string>();
 
+/** Throws if the database can't answer, so that an outage never makes a revoked token good again. */
 export async function isTokenRevoked(token: string): Promise<boolean> {
   if (isSupabaseConfigured()) {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('token_blacklist')
       .select('id')
       .eq('token_hash', tokenHash)
       .gt('expires_at', new Date().toISOString())
-      .single();
-    return !!data;
+      .limit(1);
+    if (error) throw new Error(`Token check failed: ${error.message}`);
+    return data.length > 0;
   }
   return tokenBlacklist.has(token);
 }
 
 export async function revokeToken(token: string, expiresAt: Date): Promise<void> {
+  recentUsers.delete(credentialKey(token));
   if (isSupabaseConfigured()) {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    await supabase.from('token_blacklist').insert({
+    const { error } = await supabase.from('token_blacklist').insert({
       token_hash: tokenHash,
       revoked_at: new Date().toISOString(),
       expires_at: expiresAt.toISOString()
     });
+    if (error) throw new Error(`Token not revoked: ${error.message}`);
   } else {
     tokenBlacklist.add(token);
   }
@@ -120,7 +125,7 @@ export function generateApiKey(): string {
 // ============================================
 
 export async function createUser(email: string, password: string, role: 'user' | 'admin' | 'agent' = 'user'): Promise<User> {
-  const id = 'user_' + Date.now().toString(36);
+  const id = 'user_' + crypto.randomUUID();
   const passwordHash = await hashPassword(password);
   const apiKey = generateApiKey();
   const now = Date.now();
@@ -161,79 +166,39 @@ export async function createUser(email: string, password: string, role: 'user' |
   return user;
 }
 
+/** Look a user up in the database. Throws if it can't answer: "no such user" is a different thing. */
+async function fetchUser(column: 'id' | 'email' | 'api_key', value: string): Promise<User | undefined> {
+  const { data, error } = await supabase.from('users').select('*').eq(column, value).maybeSingle();
+  if (error) throw new Error(`User lookup failed: ${error.message}`);
+  if (!data) return undefined;
+
+  return {
+    id: data.id,
+    email: data.email,
+    passwordHash: data.password_hash,
+    apiKey: data.api_key,
+    role: data.role,
+    tier: data.tier,
+    createdAt: data.created_at
+  };
+}
+
 export async function getUserById(id: string): Promise<User | undefined> {
-  if (isSupabaseConfigured()) {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('id', id)
-      .single();
-    
-    if (error || !data) return undefined;
-    
-    return {
-      id: data.id,
-      email: data.email,
-      passwordHash: data.password_hash,
-      apiKey: data.api_key,
-      role: data.role,
-      tier: data.tier,
-      createdAt: data.created_at
-    };
-  }
-  
-  return users.get(id);
+  return isSupabaseConfigured() ? fetchUser('id', id) : users.get(id);
 }
 
 export async function getUserByEmail(email: string): Promise<User | undefined> {
-  if (isSupabaseConfigured()) {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('email', email)
-      .single();
-    
-    if (error || !data) return undefined;
-    
-    return {
-      id: data.id,
-      email: data.email,
-      passwordHash: data.password_hash,
-      apiKey: data.api_key,
-      role: data.role,
-      tier: data.tier,
-      createdAt: data.created_at
-    };
-  }
-  
-  return users.get(email);
+  return isSupabaseConfigured() ? fetchUser('email', email) : users.get(email);
 }
 
 export async function getUserByApiKey(apiKey: string): Promise<User | undefined> {
-  if (isSupabaseConfigured()) {
-    const { data, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('api_key', apiKey)
-      .single();
-    
-    if (error || !data) return undefined;
-    
-    return {
-      id: data.id,
-      email: data.email,
-      passwordHash: data.password_hash,
-      apiKey: data.api_key,
-      role: data.role,
-      tier: data.tier,
-      createdAt: data.created_at
-    };
-  }
-  
-  return apiKeys.get(apiKey);
+  return isSupabaseConfigured() ? fetchUser('api_key', apiKey) : apiKeys.get(apiKey);
 }
 
 export async function updateUserApiKey(userId: string, newApiKey: string): Promise<boolean> {
+  // The old key must stop working for kills during an outage too
+  recentUsers.forEach((entry, key) => { if (entry.user.id === userId) recentUsers.delete(key); });
+
   if (isSupabaseConfigured()) {
     const { error } = await supabase
       .from('users')
@@ -263,63 +228,101 @@ export async function updateUserApiKey(userId: string, newApiKey: string): Promi
 // Authentication Middleware
 // ============================================
 
-export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const authHeader = req.headers.authorization;
-  const apiKey = req.headers['x-api-key'] as string;
-  
-  // Try API key first
-  if (apiKey) {
-    const user = await getUserByApiKey(apiKey);
-    if (user) {
-      req.user = user;
-      return next();
-    }
+// Who used which credential lately. Only killAuth reads this, and only when the database is down.
+const recentUsers = new Map<string, { user: User; at: number }>();
+const RECENT_MS = 15 * 60_000;
+const RECENT_MAX = 10_000;
+
+function credentialKey(credential: string): string {
+  return crypto.createHash('sha256').update(credential).digest('hex');
+}
+
+/**
+ * Resolve an API key or a JWT to its user. Throws if the database can't answer.
+ * The SDKs send the API key as a Bearer token, so both kinds are accepted here.
+ */
+export async function authenticateCredential(credential: string): Promise<User | undefined> {
+  let user: User | undefined;
+  if (credential.startsWith('ks_')) {
+    user = await getUserByApiKey(credential);
+  } else {
+    const decoded = verifyToken(credential);
+    if (!decoded || await isTokenRevoked(credential)) return undefined;
+    user = await getUserById(decoded.id);
   }
-  
-  // Try JWT token
-  if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.substring(7);
-    const decoded = verifyToken(token);
-    
-    if (decoded) {
-      // Check if token has been revoked
-      const revoked = await isTokenRevoked(token);
-      if (revoked) {
-        res.status(401).json({ error: 'Token has been revoked' });
+
+  if (user) {
+    const key = credentialKey(credential);
+    recentUsers.delete(key); // so that the oldest entry stays first
+    recentUsers.set(key, { user, at: Date.now() });
+    if (recentUsers.size > RECENT_MAX) recentUsers.delete(recentUsers.keys().next().value!);
+  }
+  return user;
+}
+
+function recentUser(credential: string): User | undefined {
+  if (!credential.startsWith('ks_') && !verifyToken(credential)) return undefined;
+  const entry = recentUsers.get(credentialKey(credential));
+  return entry && Date.now() - entry.at < RECENT_MS ? entry.user : undefined;
+}
+
+export function bearerToken(req: Request): string | undefined {
+  const header = req.headers.authorization;
+  return header?.startsWith('Bearer ') ? header.substring(7) : undefined;
+}
+
+function credentialsOf(req: Request): string[] {
+  const apiKey = req.headers['x-api-key'];
+  return [
+    typeof apiKey === 'string' && apiKey.startsWith('ks_') ? apiKey : undefined,
+    bearerToken(req)
+  ].filter((c): c is string => !!c);
+}
+
+async function authenticateRequest(req: Request): Promise<User | undefined> {
+  for (const credential of credentialsOf(req)) {
+    const user = await authenticateCredential(credential);
+    if (user) return user;
+  }
+  return undefined;
+}
+
+function requireUser(findDuringOutage: (req: Request) => User | undefined) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      req.user = await authenticateRequest(req);
+    } catch (err) {
+      console.error('Authentication lookup failed:', err);
+      req.user = findDuringOutage(req);
+      if (!req.user) {
+        res.status(503).json({ error: 'Login check unavailable, try again' });
         return;
       }
-      
-      const user = await getUserById(decoded.id);
-      if (user) {
-        req.user = user;
-        return next();
-      }
     }
-  }
-  
-  res.status(401).json({ 
-    error: 'Unauthorized', 
-    message: 'Valid API key or JWT token required' 
-  });
+    if (req.user) return next();
+
+    res.status(401).json({ 
+      error: 'Unauthorized', 
+      message: 'Valid API key or JWT token required' 
+    });
+  };
 }
+
+export const authMiddleware = requireUser(() => undefined);
+
+/**
+ * For the kill routes only: a kill must work while the database is down.
+ * Accepts a credential that this process checked in the last 15 minutes and has not revoked since.
+ */
+export const killAuth = requireUser(req => credentialsOf(req).map(recentUser).find(Boolean));
 
 // Optional auth - doesn't fail if no auth provided
 export async function optionalAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const authHeader = req.headers.authorization;
-  const apiKey = req.headers['x-api-key'] as string;
-  
-  if (apiKey) {
-    const user = await getUserByApiKey(apiKey);
-    if (user) req.user = user;
-  } else if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.substring(7);
-    const decoded = verifyToken(token);
-    if (decoded) {
-      const user = await getUserById(decoded.id);
-      if (user) req.user = user;
-    }
+  try {
+    req.user = await authenticateRequest(req);
+  } catch (err) {
+    console.error('Authentication lookup failed:', err);
   }
-  
   next();
 }
 
@@ -364,12 +367,15 @@ interface RateLimitEntry {
 
 const rateLimits: Map<string, RateLimitEntry> = new Map();
 
-export function rateLimit(maxRequests: number = 100, windowMs: number = 60000) {
+/**
+ * @param bucket - Name of a separate in-memory count. It works without the database.
+ */
+export function rateLimit(maxRequests: number = 100, windowMs: number = 60000, bucket?: string) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const key = req.user?.id || req.ip || 'anonymous';
+    const key = (bucket ? bucket + ':' : '') + (req.user?.id || req.ip || 'anonymous');
     const now = Date.now();
     
-    if (isSupabaseConfigured()) {
+    if (isSupabaseConfigured() && !bucket) {
       // Use Supabase for rate limiting
       const { data, error } = await supabase
         .from('rate_limits')

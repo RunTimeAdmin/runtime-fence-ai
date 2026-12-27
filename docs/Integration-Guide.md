@@ -1,6 +1,6 @@
 # Integration Guide
 
-Step-by-step guides for integrating $KILLSWITCH with popular AI frameworks.
+Step-by-step guides for integrating Runtime Fence with popular AI frameworks.
 
 ---
 
@@ -64,23 +64,19 @@ print(result)
 
 ### LangChain Callback Handler
 
-For automatic monitoring of all LangChain operations, see the [langchain_integration.py](https://github.com/RunTimeAdmin/ai-agent-killswitch/blob/main/packages/python/langchain_integration.py) example that includes:
+For automatic monitoring of all LangChain operations, see the [langchain_integration.py](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/packages/python/langchain_integration.py) example that includes:
 
 - `FenceCallbackHandler` - Monitors all tool calls
-- `wrap_tools()` - Automatically wraps tool lists
-- `create_fenced_agent()` - Creates pre-configured safe agents
-- Preset configurations for coding, data analysis, and web automation
+- `wrap_tools_with_fence()` - Wraps a list of tools
+- `create_safe_coding_agent()`, `create_safe_data_agent()`, `create_safe_web_agent()` - Pre-configured agents (need `langchain-classic`)
 
 Example:
 
 ```python
-from langchain_integration import create_fenced_agent, Preset
+from langchain_integration import create_safe_coding_agent
 
 # Create a coding assistant with safety guardrails
-agent = create_fenced_agent(
-    preset=Preset.CODING_ASSISTANT,
-    agent_id="my-coder"
-)
+agent = create_safe_coding_agent(llm=llm, tools=tools)
 
 # All operations automatically monitored
 result = agent.run("Write a Python script")

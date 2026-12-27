@@ -26,7 +26,8 @@ export class KillSwitch {
 
   registerAgent(agent: AgentConfig): void {
     this.agents.set(agent.id, agent);
-    this.agentStatus.set(agent.id, 'active');
+    // Registering again must not bring a killed agent back
+    if (!this.agentStatus.has(agent.id)) this.agentStatus.set(agent.id, 'active');
   }
 
   async validate(tx: TransactionRequest): Promise<ValidationResult> {
@@ -44,21 +45,24 @@ export class KillSwitch {
     const reasons: string[] = [];
     const recommendations: string[] = [];
     let riskScore = 0;
+    let limitBroken = false;
 
     if (agent.allowedTargets && !agent.allowedTargets.includes(tx.target)) {
-      riskScore += 50; reasons.push('Target not in allowlist');
+      riskScore += 50; limitBroken = true; reasons.push('Target not in allowlist');
     }
-    if (agent.spendingLimit && tx.amount && tx.amount > agent.spendingLimit) {
-      riskScore += 40; reasons.push('Exceeds spending limit');
+    if (agent.spendingLimit !== undefined && tx.amount && tx.amount > agent.spendingLimit) {
+      riskScore += 40; limitBroken = true; reasons.push('Exceeds spending limit');
     }
     const behavior = this.behavioralAnalyzer.analyzeTransaction(tx);
     riskScore += behavior.anomalyScore * 0.5;
     reasons.push(...behavior.flags);
 
     const riskLevel = this.getRiskLevel(riskScore);
-    const allowed = riskScore < this.getRiskThreshold();
+    const tooRisky = riskScore >= this.getRiskThreshold();
+    // A limit is a limit, whatever the score. Only the score can kill the agent.
+    const allowed = !tooRisky && !limitBroken;
 
-    if (!allowed && this.shouldAutoTrigger(riskLevel)) {
+    if (tooRisky && this.shouldAutoTrigger(riskLevel)) {
       this.triggerKillSwitch(tx.agentId, 'automatic', reasons.join(', '));
     }
     return { allowed, riskScore: Math.min(riskScore, 100), riskLevel, reasons, recommendations };

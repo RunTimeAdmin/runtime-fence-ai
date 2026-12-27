@@ -36,6 +36,7 @@ function getRiskBg(level: string): string {
 export default function LiveDashboard() {
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [connected, setConnected] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [stats, setStats] = useState({ total: 0, blocked: 0, avgRisk: 0 });
   const wsRef = useRef<WebSocket | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -46,13 +47,14 @@ export default function LiveDashboard() {
     wsRef.current = ws;
 
     ws.onopen = () => {
-      ws.send(JSON.stringify({ type: 'dashboard' }));
-      setConnected(true);
+      ws.send(JSON.stringify({ type: 'dashboard', token: localStorage.getItem('killswitch_token') }));
     };
 
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+        if (data.type === 'dashboard_connected') setConnected(true);
+        if (data.type === 'error') setRefused(true);
         if (data.type === 'activity' || data.type === 'kill') {
           setEvents(prev => {
             const updated = [data, ...prev].slice(0, 100); // Keep last 100
@@ -93,7 +95,7 @@ export default function LiveDashboard() {
         <div className="flex items-center gap-3">
           <div className={`w-3 h-3 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
           <span className="text-sm text-gray-400">
-            {connected ? 'Connected' : 'Disconnected'}
+            {connected ? 'Connected' : refused ? <a href="/login" className="underline">Log in to connect</a> : 'Disconnected'}
           </span>
         </div>
       </div>

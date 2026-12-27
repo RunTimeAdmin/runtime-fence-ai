@@ -1,0 +1,2 @@
+# Tamper-detection hashes cover raw file bytes, so line endings must not vary.
+packages/python/**/*.py text eol=lf

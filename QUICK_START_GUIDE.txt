@@ -1,4 +1,4 @@
-$KILLSWITCH - Quick Start Guide
+Runtime Fence - Quick Start Guide
 ================================
 
 Get your AI agents protected in 5 minutes.
@@ -13,15 +13,8 @@ pip install runtime-fence
 ```
 
 For Node.js projects:
-```
-npm install @killswitch/sdk
-```
-
-For both:
-```
-pip install runtime-fence
-npm install @killswitch/sdk
-```
+The SDK is not on npm. Clone the repo, then run `npm ci` and `npm run build`.
+The SDK is in packages/sdk.
 
 
 STEP 2: Basic Setup (2 minutes)
@@ -318,4 +311,4 @@ GETTING HELP
 
 You're now protected! 🛡️
 
-$KILLSWITCH - Because every AI needs an off switch.
+Runtime Fence - Because every AI needs an off switch.

@@ -16,7 +16,7 @@ interface Stats {
 
 interface User {
   id: string;
-  wallet_address: string;
+  email: string;
   tier: string;
   created_at: string;
   agents_count: number;
@@ -145,7 +145,7 @@ export default function AdminPage() {
       // Transform users data for display
       const transformedUsers: User[] = (usersData || []).map(u => ({
         id: u.id,
-        wallet_address: u.email || u.id.slice(0, 8),
+        email: u.email || u.id.slice(0, 8),
         tier: u.tier || 'basic',
         created_at: u.created_at ? new Date(u.created_at).toLocaleDateString() : 'N/A',
         agents_count: 0 // Would need separate query
@@ -175,7 +175,7 @@ export default function AdminPage() {
     return () => clearInterval(interval);
   }, [fetchData]);
 
-  const shortenAddress = (addr: string) => {
+  const shortenEmail = (addr: string) => {
     if (addr.length <= 12) return addr;
     return `${addr.slice(0, 4)}...${addr.slice(-4)}`;
   };
@@ -187,7 +187,7 @@ export default function AdminPage() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-3xl font-bold">
-              <span className="text-red-500">$KILLSWITCH</span> Admin
+              <span className="text-red-500">Runtime Fence</span> Admin
             </h1>
             <p className="text-gray-400 text-sm mt-1">
               Last refresh: {lastRefresh.toLocaleTimeString()} (auto-refresh 30s)
@@ -195,7 +195,6 @@ export default function AdminPage() {
           </div>
           <div className="flex gap-4 items-center">
             <a href="/agents" className="text-gray-400 hover:text-white">Agents</a>
-            <a href="/governance" className="text-gray-400 hover:text-white">Governance</a>
             <a href="/" className="text-gray-400 hover:text-white">Home</a>
           </div>
         </div>
@@ -308,10 +307,6 @@ export default function AdminPage() {
                 <span className="bg-green-500 text-xs px-2 py-1 rounded">ONLINE</span>
               </div>
               <div className="flex justify-between items-center">
-                <span>Solana RPC</span>
-                <span className="bg-green-500 text-xs px-2 py-1 rounded">CONNECTED</span>
-              </div>
-              <div className="flex justify-between items-center">
                 <span>Stripe</span>
                 <span className="bg-yellow-500 text-xs px-2 py-1 rounded">TEST MODE</span>
               </div>
@@ -388,7 +383,7 @@ export default function AdminPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-gray-400 border-b border-gray-800">
-                    <th className="pb-3">Email/Wallet</th>
+                    <th className="pb-3">Email</th>
                     <th className="pb-3">Tier</th>
                     <th className="pb-3">Agents</th>
                     <th className="pb-3">Joined</th>
@@ -398,7 +393,7 @@ export default function AdminPage() {
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id} className="border-b border-gray-800">
-                      <td className="py-3 font-mono">{shortenAddress(user.wallet_address)}</td>
+                      <td className="py-3 font-mono">{shortenEmail(user.email)}</td>
                       <td className="py-3">
                         <span className={`px-2 py-1 rounded text-xs ${
                           user.tier === 'vip' ? 'bg-purple-600' :

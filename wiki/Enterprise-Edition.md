@@ -1,6 +1,6 @@
 # Enterprise Edition
 
-The $KILLSWITCH Enterprise Edition provides full SPIFFE/SPIRE integration for large-scale AI agent deployments.
+The Runtime Fence Enterprise Edition provides full SPIFFE/SPIRE integration for large-scale AI agent deployments.
 
 ## Target Market
 
@@ -67,25 +67,13 @@ The $KILLSWITCH Enterprise Edition provides full SPIFFE/SPIRE integration for la
 | $2.4M (Platinum) | $10M | 316% |
 | $2.4M (Platinum) | $18M | 650% |
 
-## Token Holder Benefits
-
-Enterprise token holders receive:
-- 2x governance voting power
-- Priority access to new features
-- Early beta access
-- Revenue share via staking (12-20% APY)
-
-**Note:** Token discounts do NOT apply to Enterprise Edition.
-
 ## Contact
 
 For Enterprise Edition inquiries:
-- Telegram: https://t.me/killswitchprotocolappchat
-- GitHub: https://github.com/RunTimeAdmin/ai-agent-killswitch
+- GitHub: https://github.com/RunTimeAdmin/runtime-fence-ai
 
 ## Related Pages
 
 - [[Home]]
 - [[SPIFFE-Integration]]
-- [[Token-Utility]]
 - [[API-Reference]]

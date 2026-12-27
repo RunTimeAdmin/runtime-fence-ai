@@ -5,17 +5,9 @@ scored 40, both under the default HIGH threshold (70), so validate() returned
 allowed=True for the very things the config said to block.
 """
 
-import importlib.util
-import os
-
 import pytest
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_SPEC = importlib.util.spec_from_file_location(
-    "runtime_fence_module", os.path.join(_HERE, "..", "runtime_fence.py")
-)
-rf = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(rf)
+import runtime_fence as rf
 
 
 def _fence(**overrides):

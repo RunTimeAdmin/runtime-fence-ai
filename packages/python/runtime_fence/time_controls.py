@@ -12,19 +12,9 @@ import time
 import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
-
-# Optional timezone support
-try:
-    from zoneinfo import ZoneInfo
-    ZONEINFO_AVAILABLE = True
-except ImportError:
-    try:
-        from backports.zoneinfo import ZoneInfo
-        ZONEINFO_AVAILABLE = True
-    except ImportError:
-        ZONEINFO_AVAILABLE = False
 
 
 DAY_MAP = {
@@ -57,6 +47,13 @@ class TimeEnforcer:
             cooldown_seconds: Minimum seconds between
                 actions per agent
         """
+        if active_hours is not None and (
+            len(active_hours) != 2
+            or not all(isinstance(h, int) and 0 <= h <= 24 for h in active_hours)
+        ):
+            raise ValueError(
+                f"active_hours must be [start, end], 0 to 24: {active_hours}"
+            )
         self._active_hours = active_hours  # [start_hour, end_hour]
         self._active_days = None
         self._timezone_str = tz
@@ -64,25 +61,22 @@ class TimeEnforcer:
         self._last_action: Dict[str, float] = {}  # agent_id -> timestamp
 
         # Parse active days
-        if active_days:
+        if active_days is not None:
             self._active_days = set()
             for day in active_days:
                 day_lower = day.lower().strip()
                 if day_lower in DAY_MAP:
                     self._active_days.add(DAY_MAP[day_lower])
                 else:
-                    logger.warning(f"Unknown day: {day}")
+                    raise ValueError(f"Unknown day: {day}")
 
         # Resolve timezone
         self._tz = None
-        if ZONEINFO_AVAILABLE and tz and tz != "UTC":
+        if tz and tz != "UTC":
             try:
                 self._tz = ZoneInfo(tz)
             except Exception as e:
-                logger.warning(
-                    f"Unknown timezone '{tz}',"
-                    f" falling back to UTC: {e}"
-                )
+                raise ValueError(f"Unknown timezone '{tz}': {e}") from e
 
     def _get_current_time(self) -> datetime:
         """Get current time in configured timezone."""
@@ -101,7 +95,7 @@ class TimeEnforcer:
         now = self._get_current_time()
 
         # Check active hours
-        if self._active_hours and len(self._active_hours) >= 2:
+        if self._active_hours is not None:
             start_hour, end_hour = self._active_hours[0], self._active_hours[1]
             current_hour = now.hour
 

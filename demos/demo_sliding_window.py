@@ -15,9 +15,6 @@ import time
 sys.path.insert(0, os.path.join(
     os.path.dirname(__file__), '..', 'packages', 'python'
 ))
-sys.path.insert(0, os.path.join(
-    os.path.dirname(__file__), '..', 'python'
-))
 
 # ANSI color codes
 GREEN = "\033[92m"

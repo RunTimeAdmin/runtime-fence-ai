@@ -33,7 +33,6 @@
 - ✅ Supabase-backed credential storage (no static API keys)
 - ✅ Immutable audit logs with SHA-256 hash chain
 - ✅ Circuit breaker auto-kill on anomalies
-- ✅ Emergency kill all (wallet-level termination)
 
 **Note:** SPIFFE integration uses identity patterns. Production SPIFFE/SPIRE infrastructure not yet implemented.
 
@@ -99,7 +98,6 @@
 - ✅ Immutable audit trail with hash chain
 - ✅ Circuit breaker (auto-kill on 10 failures)
 - ✅ Anomaly detection (auto-kill on 90+ score)
-- ✅ Emergency wallet-level kill all
 
 **Note:** Identity system uses SPIFFE patterns. Production SPIRE/SVID implementation not yet complete.
 
@@ -132,11 +130,6 @@
 **Status:** Scaffolded
 **Priority:** MEDIUM
 **Platform:** iOS/Android/Web (Expo React Native)
-
-### 3. Testnet Deployment ⚠️ **MEDIUM**
-**Status:** Ready
-**Priority:** MEDIUM
-**Network:** Solana Devnet
 
 ---
 
@@ -225,12 +218,11 @@
 - ✅ Kill API - Instant revocation endpoint with Supabase persistence
 - ✅ Circuit breaker - Auto-kill on anomalies
 - ✅ Immutable audit logs with SHA-256 hash chain
-- ✅ Emergency kill all (wallet-level termination)
 
 **Note:** Uses SPIFFE identity patterns. Production SPIFFE/SPIRE infrastructure not yet implemented.
 
 ### Frontend & Backend
-- ✅ Supabase database deployed (subscriptions, governance, users)
+- ✅ Supabase database deployed (subscriptions, users)
 - ✅ Polished landing page with feature showcase
 - ✅ Admin panel with metrics dashboard
 - ✅ Agent dashboard with kill controls
@@ -268,7 +260,6 @@
 | Agent Identity | SPIFFE-inspired ID pattern | Shared API key | IAM role | Vault secret |
 | Kill Speed | <30 seconds | 24+ hours | Manual | Hours |
 | Audit Trail | Hash-chained | Basic logs | CloudTrail | Vault logs |
-| Governance | - | None | None | None |
 | Auto-Kill | Circuit breaker | None | None | None |
 | Author Expertise | SPIFFE book author | N/A | N/A | N/A |
 
