@@ -19,14 +19,14 @@ export interface User {
   id: string;
   email: string;
   passwordHash: string;
-  apiKey: string;
+  apiKeyHash: string;
   role: 'user' | 'admin' | 'agent';
   tier?: string;
   createdAt: number;
 }
 
 const users: Map<string, User> = new Map();
-const apiKeys: Map<string, User> = new Map();
+const apiKeys: Map<string, User> = new Map(); // by hash
 
 // Extend Express Request type
 declare global {
@@ -124,17 +124,19 @@ export function generateApiKey(): string {
 // User management
 // ============================================
 
-export async function createUser(email: string, password: string, role: 'user' | 'admin' | 'agent' = 'user'): Promise<User> {
+/** The only place besides refresh-key where the API key itself is available. Only its hash is kept. */
+export async function createUser(email: string, password: string, role: 'user' | 'admin' | 'agent' = 'user'): Promise<User & { apiKey: string }> {
   const id = 'user_' + crypto.randomUUID();
   const passwordHash = await hashPassword(password);
   const apiKey = generateApiKey();
+  const apiKeyHash = credentialKey(apiKey);
   const now = Date.now();
   
   const user: User = {
     id,
     email,
     passwordHash,
-    apiKey,
+    apiKeyHash,
     role,
     createdAt: now
   };
@@ -146,7 +148,7 @@ export async function createUser(email: string, password: string, role: 'user' |
         id,
         email,
         password_hash: passwordHash,
-        api_key: apiKey,
+        api_key: apiKeyHash,
         role,
         tier: 'basic',
         created_at: now
@@ -161,9 +163,9 @@ export async function createUser(email: string, password: string, role: 'user' |
   // Always update in-memory cache
   users.set(id, user);
   users.set(email, user);
-  apiKeys.set(apiKey, user);
+  apiKeys.set(apiKeyHash, user);
   
-  return user;
+  return { ...user, apiKey };
 }
 
 /** Look a user up in the database. Throws if it can't answer: "no such user" is a different thing. */
@@ -176,7 +178,7 @@ async function fetchUser(column: 'id' | 'email' | 'api_key', value: string): Pro
     id: data.id,
     email: data.email,
     passwordHash: data.password_hash,
-    apiKey: data.api_key,
+    apiKeyHash: data.api_key.startsWith('ks_') ? credentialKey(data.api_key) : data.api_key,
     role: data.role,
     tier: data.tier,
     createdAt: data.created_at
@@ -192,31 +194,39 @@ export async function getUserByEmail(email: string): Promise<User | undefined> {
 }
 
 export async function getUserByApiKey(apiKey: string): Promise<User | undefined> {
-  return isSupabaseConfigured() ? fetchUser('api_key', apiKey) : apiKeys.get(apiKey);
+  const hash = credentialKey(apiKey);
+  if (!isSupabaseConfigured()) return apiKeys.get(hash);
+  // shortcut: rows from before keys were hashed hold the key itself, drop the second lookup
+  // once every database has run infrastructure/database/hash_api_keys.sql.
+  // A stolen hash can't get in this way, because authenticateCredential only sends keys that start with ks_.
+  return await fetchUser('api_key', hash) ?? fetchUser('api_key', apiKey);
 }
 
 export async function updateUserApiKey(userId: string, newApiKey: string): Promise<boolean> {
+  const newHash = credentialKey(newApiKey);
   // The old key must stop working for kills during an outage too
-  recentUsers.forEach((entry, key) => { if (entry.user.id === userId) recentUsers.delete(key); });
+  const forgetRecent = () => recentUsers.forEach((entry, key) => { if (entry.user.id === userId) recentUsers.delete(key); });
+  forgetRecent();
 
   if (isSupabaseConfigured()) {
     const { error } = await supabase
       .from('users')
-      .update({ api_key: newApiKey, updated_at: Date.now() })
+      .update({ api_key: newHash, updated_at: Date.now() })
       .eq('id', userId);
     
     if (error) {
       console.error('Failed to update API key in Supabase:', error);
       return false;
     }
+    forgetRecent(); // the old key may have been used while the database was writing
   }
   
   // Update in-memory cache
   const user = users.get(userId);
   if (user) {
-    apiKeys.delete(user.apiKey);
-    user.apiKey = newApiKey;
-    apiKeys.set(newApiKey, user);
+    apiKeys.delete(user.apiKeyHash);
+    user.apiKeyHash = newHash;
+    apiKeys.set(newHash, user);
     users.set(userId, user);
     users.set(user.email, user);
   }
@@ -233,7 +243,7 @@ const recentUsers = new Map<string, { user: User; at: number }>();
 const RECENT_MS = 15 * 60_000;
 const RECENT_MAX = 10_000;
 
-function credentialKey(credential: string): string {
+export function credentialKey(credential: string): string {
   return crypto.createHash('sha256').update(credential).digest('hex');
 }
 

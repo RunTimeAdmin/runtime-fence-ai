@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
-  api_key TEXT UNIQUE NOT NULL,
+  api_key TEXT UNIQUE NOT NULL, -- SHA-256 of the key, never the key itself
   role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'agent')),
   tier TEXT DEFAULT 'basic' CHECK (tier IN ('basic', 'pro', 'team', 'enterprise')),
   created_at BIGINT NOT NULL,

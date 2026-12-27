@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- The API stores only a SHA-256 hash of each API key. It used to store the key itself, so a copy of the `users` table gave working access to every account. Existing keys keep working. To convert the ones already saved, update the API, then run `infrastructure/database/hash_api_keys.sql`. Backups and database request logs from before that can still hold the old keys: if any may have leaked, replace the keys with `POST /api/auth/refresh-key`.
+
+### Fixed
+- Without a database, `POST /api/auth/refresh-key` left dashboards opened with the old key connected. It closes them now.
+- An API key used while it was being replaced could still kill agents during a database outage, for up to 15 minutes. Now it can't.
+
 ## [1.2.2] - 2026-12-27
 
 ### Security
