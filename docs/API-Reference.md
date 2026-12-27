@@ -70,7 +70,8 @@ Registers an agent. Send the same `id` again to change its limits. An account ca
 | `name` | Required |
 | `spendingLimit` | The most one action may spend. 0 means nothing. Leave it out for no limit. |
 | `allowedTargets` | The only targets the agent may use. Leave it out to allow any. |
-| `permissions`, `rateLimit` | Saved, but nothing enforces them yet |
+| `permissions` | The only actions the agent may take, by exact name: `read` doesn't cover `read_file`. Leave it out or empty to allow any. |
+| `rateLimit` | How many checks the agent gets per minute, refused ones included. 0 means none. Leave it out for no limit of its own. |
 
 Answer: `{"success": true, "agentId": "my-agent"}`
 
@@ -117,7 +118,7 @@ Admins only. Lists every agent. Each one also has `ownerId` and `connections`, t
 
 A refused action is a normal 200 answer with `allowed: false`, so read `allowed` and don't rely on the status code. A reason doesn't always mean a refusal: `new_target` only adds to the score.
 
-The API checks the spending limit, the allowed targets and unusual behavior. If the risk score gets high enough, it kills the agent. Blocked actions, blocked targets and policy files are checked by the Python package, not here.
+The API checks the permissions, the rate limit, the spending limit, the allowed targets and unusual behavior. If the risk score gets high enough, it kills the agent. Blocked actions, blocked targets and policy files are checked by the Python package, not here.
 
 ### POST /api/runtime/assess
 
