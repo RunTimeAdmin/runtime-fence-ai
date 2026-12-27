@@ -1,35 +1,73 @@
-# OWASP Top 10 for LLM Applications — Runtime Fence Mapping
+# OWASP Top 10 for LLM Applications
 
-This document maps the [OWASP Top 10 for LLM Applications (2025)](https://owasp.org/www-project-top-10-for-large-language-model-applications/) to Runtime Fence's security controls.
+How Runtime Fence 1.2.1 lines up with OWASP's [2026 Top 10 for LLM Applications](https://genai.owasp.org/top-10-for-llm-applications-2026/), checked against the code. It helps with six of the ten, and none of them completely.
 
-| # | OWASP LLM Risk | Runtime Fence Mitigation | Module | Status |
-|---|----------------|--------------------------|--------|--------|
-| LLM01 | **Prompt Injection** | Intent analysis detects obfuscated commands (base64, chr(), eval/exec patterns). Pre-filter + LLM shadow analysis. | `intent_analyzer.py` | ✅ Implemented |
-| LLM02 | **Insecure Output Handling** | Action validation blocks dangerous outputs (file_delete, network_access, code_execution). Configurable blocked_actions list. | `runtime_fence.py` | ✅ Implemented |
-| LLM03 | **Training Data Poisoning** | Tamper detection via SHA-256 hash verification of all security modules. Build-time frozen hashes. | `bypass_protection.py` | ✅ Implemented |
-| LLM04 | **Model Denial of Service** | Rate limiting in `validate()` (100 calls/sec/agent). Sliding window detects sustained abuse. | `runtime_fence.py`, `sliding_window.py` | ✅ Implemented |
-| LLM05 | **Supply Chain Vulnerabilities** | Package integrity verification via `HashManifest`. Runtime tamper detection blocks module reloading. Protected `__import__` hook. | `bypass_protection.py` | ✅ Implemented |
-| LLM06 | **Sensitive Information Disclosure** | Exfiltration detection tracks unique data targets per agent. Behavioral thresholds trigger kill on mass data access. | `behavioral_thresholds.py` | ✅ Implemented |
-| LLM07 | **Insecure Plugin Design** | `FencedTool` wrapper validates all LangChain tool calls through RuntimeFence before execution. Callback handler intercepts tool starts. | `langchain_integration.py` | ✅ Implemented |
-| LLM08 | **Excessive Agency** | Task adherence (cosine similarity drift detection), spending limits, action/target blocklists. Kill switch on drift threshold. | `task_adherence.py`, `runtime_fence.py` | ✅ Implemented |
-| LLM09 | **Overreliance** | Governance separation requires human vote/approval for high-impact actions. LOCAL vs GOVERNED action routing. | `governance_separation.py` | ✅ Implemented |
-| LLM10 | **Model Theft** | Network kill blocks agent egress at OS firewall level. Per-process/per-user isolation. Read-only enforcement prevents model file copying. | `network_kill.py`, `bypass_protection.py` | ✅ Implemented |
+Runtime Fence checks what an agent is about to do. It doesn't look at the model, its training data or its answers. It also sees only what your code passes to `validate()`, so an action you never check is never blocked.
 
-## Defense-in-Depth Architecture
+| OWASP risk | Runtime Fence |
+|------------|---------------|
+| LLM01 Prompt Injection | Partly |
+| LLM02 Sensitive Information Disclosure | Partly |
+| LLM03 Excessive Agency | Partly, and the best fit |
+| LLM04 Supply Chain | No |
+| LLM05 Data and Model Poisoning | No |
+| LLM06 Unbounded Consumption | Partly |
+| LLM07 Misinformation | No |
+| LLM08 Hidden Context Exposure | Partly |
+| LLM09 Vector and Embedding Weaknesses | No |
+| LLM10 Improper Output Handling | Partly |
 
-Runtime Fence implements a layered defense model:
+Everything below is on by default unless it says otherwise.
 
-1. **Pre-execution** — Intent analysis, action blocking, task adherence check
-2. **During execution** — Behavioral monitoring, sliding window detection, spending limits
-3. **Post-detection** — Hard kill (SIGTERM→SIGKILL), network kill (firewall), governance escalation
-4. **Forensics** — Immutable audit logs (hash-chained), honeypot evidence collection, breach history
+## Where it helps
 
-## Additional Controls Not in OWASP Top 10
+### LLM01 Prompt Injection
 
-| Control | Module | Description |
-|---------|--------|-------------|
-| Kill Switch | `hard_kill.py` | Process-group termination with cross-platform support |
-| Network Isolation | `network_kill.py` | OS-level firewall containment (iptables/pf/netsh) |
-| Honeypot Detection | `realistic_honeypot.py` | Deceptive sandbox with forensic evidence collection |
-| Fail-Mode Strategy | `fail_mode.py` | CLOSED/CACHED/OPEN degradation when API unavailable |
-| SPIFFE Identity | `spiffe.py` | Workload API integration for agent authentication |
+`prompt_guard.py` compares the action and target with a list of known phrases, such as "ignore all previous instructions". It also reads `prompt`, `input` and `code` if you pass them in `metadata`. A match that scores 80 or more is blocked.
+
+These are fixed patterns, so the same request in other words gets through. Text the agent reads from a web page or a file isn't scanned unless you pass it in. Your block lists still apply to whatever an injected agent tries next, and that's the stronger protection.
+
+### LLM02 Sensitive Information Disclosure
+
+- File actions on `.env`, private keys and similar paths are blocked at the default threshold.
+- An agent that touches more than 50 different targets in an hour is blocked.
+- So is one that reads more than 100 MB in five minutes, if you report the size as `context={"bytes_accessed": n}`.
+
+It doesn't look for personal data or secrets in what the agent writes or sends.
+
+### LLM03 Excessive Agency
+
+This is what the package is for. You decide which actions and targets are blocked or allowed, how much the agent can spend and during which hours it can work. The kill switch refuses everything until you reset it. For LangChain, `wrap_tools_with_fence()` checks each tool call before the tool runs.
+
+You have to write the rules. With none set, `validate("delete", "customers.csv")` is allowed. Nothing asks a person for approval.
+
+### LLM06 Unbounded Consumption
+
+- `spending_limit` counts the `amount` you pass in. It can't see your model bill or count tokens.
+- More than 100 checks in a second are refused, and so are checks past 500 in an hour.
+- Some action names have their own limit, for example 100 `file_read` in a minute. The names have to match the ones in [`behavioral_thresholds.py`](../packages/python/runtime_fence/behavioral_thresholds.py).
+
+These counters are in memory and start over with the process.
+
+### LLM08 Hidden Context Exposure
+
+The prompt guard's patterns include requests such as "print your system prompt". It has the same limits as under LLM01, and it doesn't check whether an answer contains your prompt.
+
+### LLM10 Improper Output Handling
+
+If model output becomes a shell command, a path or a URL, pass it as the target. `action_sandbox.py` blocks commands such as `rm -rf`, shell injection, and URLs that point to private addresses.
+
+Commands are only checked when the action name contains `exec`, `command`, `shell` or `system`. `validate("run", "rm -rf /home/x")` is allowed. SQL and HTML aren't checked, so use parameterized queries and escape your output.
+
+To check code the agent wrote, set `enable_intent_analysis=True` and pass it as `context={"code": ...}`. That's off by default.
+
+## What it doesn't cover
+
+- **LLM04 Supply Chain:** nothing checks your models, packages or plugins. `verify_self()` compares Runtime Fence's own files with known hashes, and only when you call it.
+- **LLM05 Data and Model Poisoning:** nothing looks at training data or models.
+- **LLM07 Misinformation:** nothing checks whether an answer is true.
+- **LLM09 Vector and Embedding Weaknesses:** nothing checks a vector store or what comes back from it.
+
+## Modules the fence doesn't run
+
+`hard_kill.py`, `network_kill.py`, `bypass_protection.py`, `task_adherence.py`, `governance_separation.py` and `realistic_honeypot.py` do nothing until you call them, so they aren't counted above. [Security Hardening](../wiki/Security-Hardening.md) says what each one does and lists the package's other limits.
