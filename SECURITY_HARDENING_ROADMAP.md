@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-This document addresses security gaps identified in the $KILLSWITCH Runtime Fence implementation, moving from "cool tool" to "enterprise-grade."
+This document addresses security gaps identified in the Runtime Fence Runtime Fence implementation, moving from "cool tool" to "enterprise-grade."
 
 ---
 

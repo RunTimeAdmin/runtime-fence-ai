@@ -1,6 +1,6 @@
 # Integration Guide
 
-Step-by-step guides for integrating $KILLSWITCH with popular AI frameworks.
+Step-by-step guides for integrating Runtime Fence with popular AI frameworks.
 
 ---
 
@@ -64,7 +64,7 @@ print(result)
 
 ### LangChain Callback Handler
 
-For automatic monitoring of all LangChain operations, see the [langchain_integration.py](https://github.com/RunTimeAdmin/ai-agent-killswitch/blob/main/packages/python/langchain_integration.py) example that includes:
+For automatic monitoring of all LangChain operations, see the [langchain_integration.py](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/packages/python/langchain_integration.py) example that includes:
 
 - `FenceCallbackHandler` - Monitors all tool calls
 - `wrap_tools_with_fence()` - Wraps a list of tools

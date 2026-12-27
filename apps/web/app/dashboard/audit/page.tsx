@@ -1,13 +1,14 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import { api } from '../../../lib/api';
 
 interface AuditRequest {
   id: string;
   contractAddress: string;
   auditType: string;
   status: string;
-  createdAt: string;
+  createdAt: number;
 }
 
 export default function AuditPage() {
@@ -20,16 +21,12 @@ export default function AuditPage() {
     if (!contractAddress) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/audit/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contractAddress, auditType, requesterId: 1 })
-      });
-      const data = await res.json();
+      const data = await api.post<{ audit: AuditRequest }>('/api/audit/submit', { contractAddress, auditType });
       setAudits([data.audit, ...audits]);
       setContractAddress('');
     } catch (err) {
       console.error('Failed to submit audit:', err);
+      alert(`Audit not submitted: ${err instanceof Error ? err.message : 'no answer from the API'}`);
     } finally {
       setLoading(false);
     }
@@ -47,10 +44,9 @@ export default function AuditPage() {
   return (
     <main className="min-h-screen bg-gray-900 text-white">
       <nav className="flex justify-between items-center p-6 border-b border-gray-800">
-        <Link href="/" className="text-2xl font-bold text-red-500">KILLSWITCH</Link>
+        <Link href="/" className="text-2xl font-bold text-red-500">RUNTIME FENCE</Link>
         <div className="flex gap-4">
           <Link href="/dashboard" className="text-gray-400 hover:text-white">Dashboard</Link>
-          <Link href="/dashboard/token" className="text-gray-400 hover:text-white">Token</Link>
           <Link href="/dashboard/runtime" className="text-gray-400 hover:text-white">Runtime</Link>
           <Link href="/dashboard/audit" className="text-white">Audit</Link>
         </div>
@@ -86,10 +82,6 @@ export default function AuditPage() {
             </div>
             <div className="bg-gray-700 rounded p-4">
               <div className="flex justify-between text-sm">
-                <span className="text-gray-400">Estimated Cost</span>
-                <span>{auditType === 'basic' ? '100' : auditType === 'comprehensive' ? '500' : '1000'} $KILLSWITCH</span>
-              </div>
-              <div className="flex justify-between text-sm mt-2">
                 <span className="text-gray-400">Estimated Time</span>
                 <span>{auditType === 'basic' ? '3-5 days' : auditType === 'comprehensive' ? '7-14 days' : '24 hours'}</span>
               </div>

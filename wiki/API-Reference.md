@@ -1,6 +1,6 @@
 # API Reference
 
-$KILLSWITCH REST API documentation.
+Runtime Fence REST API documentation.
 
 ## Authentication
 

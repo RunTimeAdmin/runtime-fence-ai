@@ -1,6 +1,6 @@
 # Configuration
 
-Configure $KILLSWITCH to match your security requirements.
+Configure Runtime Fence to match your security requirements.
 
 ## FenceConfig Options
 

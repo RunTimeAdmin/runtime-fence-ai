@@ -1,5 +1,5 @@
 /**
- * $KILLSWITCH Subscription Service - Stripe integration
+ * Runtime Fence Subscription Service - Stripe integration
  */
 import Stripe from 'stripe';
 

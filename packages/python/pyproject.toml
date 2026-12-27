@@ -76,7 +76,7 @@ all = [
 ]
 
 [project.urls]
-Homepage = "https://runtimefence.com"
+Homepage = "https://github.com/RunTimeAdmin/runtime-fence-ai"
 Documentation = "https://github.com/RunTimeAdmin/runtime-fence-ai/wiki"
 Repository = "https://github.com/RunTimeAdmin/runtime-fence-ai"
 Issues = "https://github.com/RunTimeAdmin/runtime-fence-ai/issues"

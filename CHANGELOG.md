@@ -39,7 +39,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `action_log` keeps the last 10,000 results.
 - Importing the library no longer configures the root logger.
 
+### Security
+- Only an agent's owner or an admin can kill it, and only an admin can start a global kill. `POST /api/v1/killswitch/trigger` let any account do both.
+- `/api/v1/validate`, `/api/runtime/assess`, agent status and audit status check the owner. An agent id that belongs to another account can't be registered again.
+- The WebSocket needs an API key or JWT in the first message's `token`. It used to send every agent's activity to anyone who connected. The Python SDK sends its `api_key`.
+- The web app's wallet login is gone. It issued a session for any wallet address without a signature.
+- A revoked JWT stays revoked. It worked again if someone revoked it twice, and whenever the database couldn't be read. Revoking also closes the dashboards that token opened.
+- A spending limit or target allowlist blocks on its own. Going over one only raised a score, so a payment far past the limit could pass.
+- Limits must be real numbers and lists. `"1,000"` used to be accepted and never enforced, and 0 meant no limit.
+
+### Added
+- `/login` in the web app, with email and password.
+- An account can have up to 100 agents and 20 open dashboards.
+- `GET /api/v1/agents` lists the caller's agents. The agents page uses the API instead of reading the database from the browser.
+
+### Fixed (API and web)
+- The built API and the CLI start. Both crashed on launch because `@killswitch/core` was compiled to modules Node can't load, and the API's build landed in the wrong folder.
+- API keys work as Bearer tokens, which is how both SDKs send them. Every SDK call used to get a 401.
+- With Supabase set up, all kills survive an API restart: global ones, ones the engine triggers itself, and any number of them. So do agents and their limits.
+- A kill works while the database is down, for a user who logged in within the last 15 minutes. The answer says `saved: false`.
+- A kill that arrives during a reset wins.
+- Kill requests have their own rate limit, so a busy agent can't use up the requests its owner needs to stop it.
+- Kill and reset refuse a body that isn't a JSON object. A wrong content type used to turn a kill of one agent into a kill of everything.
+- Registering a killed agent again leaves it killed, and a client that connects after a kill is told about it.
+- Killing an unknown agent as an admin is a 404. It used to report success.
+- An empty `agentId` is an error. It used to mean a global kill.
+- `/api/runtime/assess` applies the spending limit.
+- The dashboard's kill buttons report a failure. The runtime page showed "terminated" even when the request failed.
+
 ### Removed
+- All of the $KILLSWITCH token: the token, staking and governance pages, holder tiers and discounts, the Solana payment options, the Bags.fm vote provider, and the two docs on oracle staking claims.
+- The unused S3 audit export, which broke the API build because its AWS package was never a dependency.
+- Wallet code in the web app (`ethers`, `lib/web3.ts`, `lib/spiffe`).
+- Landing page claims about uptime, test counts and a live API.
 - The top-level `python/` folder (a copy of the package modules) and `requirements.txt` (nothing used it).
 
 ## [1.2.0] - 2025-04-16

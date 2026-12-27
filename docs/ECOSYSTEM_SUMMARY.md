@@ -76,8 +76,8 @@ This document provides a comprehensive overview of the Runtime Fence ecosystem d
 
 **Quick Start**:
 ```bash
-git clone https://github.com/RunTimeAdmin/ai-agent-killswitch.git
-cd ai-agent-killswitch
+git clone https://github.com/RunTimeAdmin/runtime-fence-ai.git
+cd runtime-fence-ai
 pip install -e "packages/python[dev,policy,langchain]"
 pytest packages/python
 ```
@@ -156,8 +156,8 @@ pytest packages/python
 
 ## Contact
 
-- **Website**: https://runtimefence.com
-- **GitHub**: https://github.com/RunTimeAdmin/ai-agent-killswitch
+- **Website**: https://github.com/RunTimeAdmin/runtime-fence-ai
+- **GitHub**: https://github.com/RunTimeAdmin/runtime-fence-ai
 - **Twitter**: @DeFiAuditCCIE
 - **Security**: security@runtimefence.com
 

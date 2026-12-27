@@ -3,7 +3,7 @@ import { Command } from 'commander';
 import KillSwitchClient from '@killswitch/sdk';
 
 const program = new Command();
-const client = new KillSwitchClient({ apiUrl: process.env.KILLSWITCH_API_URL || 'http://localhost:3001' });
+const client = new KillSwitchClient({ apiUrl: process.env.KILLSWITCH_API_URL || 'http://localhost:3001', apiKey: process.env.KILLSWITCH_API_KEY });
 
 program.name('killswitch').description('AI Agent Kill Switch CLI').version('0.1.0');
 

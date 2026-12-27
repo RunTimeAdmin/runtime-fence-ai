@@ -1,6 +1,6 @@
 # Quick Start
 
-Get $KILLSWITCH running in under 5 minutes.
+Get Runtime Fence running in under 5 minutes.
 
 ## 1. Install
 

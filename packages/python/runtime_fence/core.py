@@ -68,7 +68,8 @@ class KillPropagationClient:
         self,
         api_url: str,
         agent_id: str,
-        on_kill_callback: Callable[[str], None]
+        on_kill_callback: Callable[[str], None],
+        api_key: Optional[str] = None
     ):
         """
         Initialize the kill propagation client.
@@ -77,12 +78,14 @@ class KillPropagationClient:
             api_url: Base URL of the Runtime Fence API
             agent_id: Unique identifier for this agent instance
             on_kill_callback: Function called when kill signal received
+            api_key: API key of the user who registered the agent
         """
         self._ws_url = api_url.replace(
             'http://', 'ws://'
         ).replace('https://', 'wss://')
         self._agent_id = agent_id
         self._on_kill = on_kill_callback
+        self._api_key = api_key
         self._ws = None
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -130,9 +133,10 @@ class KillPropagationClient:
         ws.send(json.dumps({
             'type': 'register',
             'agent_id': self._agent_id,
+            'token': self._api_key,
         }))
         logger.info(
-            f"WebSocket: Registered agent {self._agent_id}"
+            f"WebSocket: Registering agent {self._agent_id}"
         )
 
     def _on_message(self, ws, message: str) -> None:
@@ -153,6 +157,10 @@ class KillPropagationClient:
                     }))
             elif msg.get('type') == 'registered':
                 logger.info("WebSocket: Server confirmed registration")
+            elif msg.get('type') == 'error':
+                logger.warning(
+                    f"No remote kills, the server refused: {msg.get('message')}"
+                )
         except json.JSONDecodeError:
             logger.warning(f"WebSocket: Received invalid JSON: {message}")
         except Exception as e:
@@ -410,6 +418,7 @@ class RuntimeFence:
                     api_url=self.config.api_url,
                     agent_id=self.config.agent_id,
                     on_kill_callback=self._remote_kill_received,
+                    api_key=self.config.api_key,
                 )
                 self._kill_propagation.start()
             except Exception as e:

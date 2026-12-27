@@ -1,5 +1,6 @@
 """The fence must fail closed: no path may turn a refusal into a yes."""
 
+import json
 from unittest import mock
 
 import pytest
@@ -223,3 +224,17 @@ def test_config_targets_take_globs_and_ignore_case():
         assert not f.validate("x", target).allowed
     with pytest.raises(ValueError):
         fence(blocked_targets=["re:("])
+
+
+def test_kill_listener_sends_the_api_key():
+    ws = mock.Mock()
+    client = rf.KillPropagationClient("http://x", "a", lambda r: None, api_key="ks_1")
+    client._on_open(ws)
+    assert json.loads(ws.send.call_args[0][0]) == {
+        "type": "register", "agent_id": "a", "token": "ks_1"
+    }
+
+
+def test_no_token_era_vote_provider():
+    from runtime_fence import governance_separation
+    assert not hasattr(governance_separation, "BagsVoteProvider")

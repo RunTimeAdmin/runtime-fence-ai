@@ -1,5 +1,5 @@
 /**
- * $KILLSWITCH Usage Tracking Middleware
+ * Runtime Fence Usage Tracking Middleware
  * Track API calls and enforce tier limits
  */
 import { Request, Response, NextFunction } from 'express';

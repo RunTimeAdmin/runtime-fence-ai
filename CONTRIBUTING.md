@@ -1,6 +1,6 @@
-# Contributing to $KILLSWITCH
+# Contributing to Runtime Fence
 
-Thank you for your interest in contributing to $KILLSWITCH!
+Thank you for your interest in contributing to Runtime Fence!
 
 ## Code of Conduct
 

@@ -22,7 +22,7 @@ export default function Dashboard() {
   return (
     <main className="min-h-screen bg-gray-900 text-white">
       <nav className="flex justify-between items-center p-6 border-b border-gray-800">
-        <Link href="/" className="text-2xl font-bold text-red-500">KILLSWITCH</Link>
+        <Link href="/" className="text-2xl font-bold text-red-500">RUNTIME FENCE</Link>
         <div className="flex gap-4 items-center">
           <span className={globalKill ? 'text-red-500 animate-pulse' : 'text-green-500'}>
             {globalKill ? 'GLOBAL KILL ACTIVE' : 'System Normal'}

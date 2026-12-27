@@ -1,6 +1,6 @@
 # Installation Guide
 
-Install $KILLSWITCH to add emergency stop capabilities to your AI agents.
+Install Runtime Fence to add emergency stop capabilities to your AI agents.
 
 ## Requirements
 
@@ -16,8 +16,8 @@ pip install runtime-fence
 ## Install from Source
 
 ```bash
-git clone https://github.com/RunTimeAdmin/ai-agent-killswitch.git
-cd ai-agent-killswitch/packages/python
+git clone https://github.com/RunTimeAdmin/runtime-fence-ai.git
+cd runtime-fence-ai/packages/python
 pip install -e .
 ```
 

@@ -1,6 +1,6 @@
 # Agent Presets
 
-Pre-configured $KILLSWITCH settings for common AI agent types.
+Pre-configured Runtime Fence settings for common AI agent types.
 
 ## Available Presets
 

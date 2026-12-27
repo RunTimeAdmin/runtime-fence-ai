@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a bug in $KILLSWITCH
+about: Report a bug in Runtime Fence
 title: '[BUG] '
 labels: bug
 assignees: ''
@@ -24,7 +24,7 @@ What actually happens.
 - OS: 
 - Node.js version: 
 - Python version: 
-- $KILLSWITCH version: 
+- Runtime Fence version: 
 
 ## Logs
 ```
