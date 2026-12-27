@@ -122,7 +122,7 @@ The Python package is the part that matters. It runs inside your agent's process
 
 - **Accounts:** email and password, or an API key. Tokens last 24 hours.
 - **Permissions:** an account sees and kills its own agents. Only an admin sees every agent, resets one or starts a global kill.
-- **Limits:** 100 requests a minute from each IP address, with a separate limit for kills.
+- **Limits:** 100 requests a minute from each IP address, with a separate limit for kills. Behind a proxy, set [`TRUST_PROXY`](../docs/API-Reference.md#behind-a-proxy).
 - **Agents:** an agent connects with its owner's API key. See [SPIFFE Integration](SPIFFE-Integration.md) for the experimental identity support.
 
 ## Related Pages

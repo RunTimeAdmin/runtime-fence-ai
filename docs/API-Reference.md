@@ -217,6 +217,13 @@ Errors look like `{"error": "You do not own this agent"}`. Some also have a `mes
 
 Each IP address gets 100 requests a minute. Kill requests have their own 100, so a busy agent can't use up the ones you need to stop it.
 
+### Behind a proxy
+
+If nginx, Cloudflare or a load balancer stands in front of the API, set `TRUST_PROXY` to the number of proxies a request passes through, for example `TRUST_PROXY=1`. Without it, all your callers share one limit, and any of them can use up the requests you need for a kill.
+
+- Each proxy has to add the caller's address to the end of `X-Forwarded-For`.
+- Don't set the number too high, and let only the proxy reach the API's port. Otherwise callers can make up an address and skip the limit.
+
 ## What the API doesn't have
 
 There are no endpoints for settings, audit logs, subscriptions or webhooks, and you can't delete an agent. Code for some of these is in the repo but isn't connected. For a record of decisions, use `action_log` in the Python package.
