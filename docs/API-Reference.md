@@ -1,420 +1,228 @@
 # API Reference
 
-Complete REST API documentation for Runtime Fence.
-
-**Base URL:** `http://localhost:3001`. There is no hosted API; run `services/api` yourself.
-
----
+The REST API in `services/api`. There is no hosted copy, so you run it yourself. It listens on `http://localhost:3001` unless you set `PORT`.
 
 ## Authentication
 
-All endpoints except `/api/auth/*` require authentication.
-
-### JWT Token (Recommended)
+Create an account:
 
 ```bash
-curl -X POST http://localhost:3001/api/auth/login \
+curl -X POST http://localhost:3001/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"email": "user@example.com", "password": "your_password"}'
+  -d '{"email": "you@example.com", "password": "8 to 72 characters", "role": "agent"}'
 ```
 
-**Response:**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": {
-    "id": "uuid",
-    "email": "user@example.com",
-    "tier": "pro"
-  }
-}
-```
-
-**Use the token:**
-```bash
-curl -H "Authorization: Bearer <token>" http://localhost:3001/api/runtime/status
-```
-
-### API Key
-
-```bash
-curl -H "X-API-Key: ks_live_xxxxx" http://localhost:3001/api/runtime/status
-```
-
----
-
-## Endpoints
-
-### Runtime Assessment
-
-#### POST /api/runtime/assess
-
-Validate an action before execution.
-
-**Request:**
-```json
-{
-  "agent_id": "my-agent-123",
-  "action": "file_write",
-  "target": "/etc/passwd",
-  "metadata": {
-    "cost": 0,
-    "context": "Attempting to modify system file"
-  }
-}
-```
-
-**Response (Blocked):**
-```json
-{
-  "allowed": false,
-  "risk_score": 95,
-  "reasons": [
-    "Target '/etc/passwd' is protected",
-    "Action 'file_write' to system files is blocked"
-  ],
-  "action_id": "act_abc123",
-  "timestamp": "2026-02-01T22:30:00Z"
-}
-```
-
-**Response (Allowed):**
-```json
-{
-  "allowed": true,
-  "risk_score": 15,
-  "reasons": [],
-  "action_id": "act_def456",
-  "timestamp": "2026-02-01T22:30:00Z"
-}
-```
-
----
-
-#### POST /api/runtime/kill
-
-Emergency kill switch - instantly revokes agent credentials.
-
-**Request:**
-```json
-{
-  "agent_id": "my-agent-123",
-  "reason": "Suspicious behavior detected",
-  "scope": "agent"
-}
-```
-
-**Scope Options:**
-- `agent` - Kill specific agent only
-- `all` - Emergency kill all (admin only)
-
-**Response:**
 ```json
 {
   "success": true,
-  "killed_at": "2026-02-01T22:30:00Z",
-  "agent_id": "my-agent-123",
-  "spiffe_id": "spiffe://killswitch.ai/agent/my-agent-123",
-  "revocation_propagation_ms": 28
-}
-```
-
----
-
-#### GET /api/runtime/status
-
-Get current fence status for an agent.
-
-**Query Parameters:**
-- `agent_id` (required) - Agent identifier
-
-**Response:**
-```json
-{
-  "agent_id": "my-agent-123",
-  "status": "active",
-  "spiffe_id": "spiffe://killswitch.ai/agent/my-agent-123",
-  "created_at": "2026-02-01T20:00:00Z",
-  "last_action": "2026-02-01T22:29:00Z",
-  "stats": {
-    "total_actions": 150,
-    "blocked_actions": 3,
-    "avg_risk_score": 22
+  "user": {
+    "id": "user_2e2c28e9-...",
+    "email": "you@example.com",
+    "role": "agent",
+    "apiKey": "ks_..."
   },
-  "thresholds": {
-    "file_read": "45/100 per minute",
-    "network_request": "12/50 per minute",
-    "shell_exec": "0/10 per 5 minutes"
-  }
+  "token": "eyJ..."
 }
 ```
 
----
+Save the API key, because the API only shows it here. You can send either credential:
 
-### Agent Management
+- the API key, as `X-API-Key: ks_...` or `Authorization: Bearer ks_...`. It doesn't expire.
+- the token, as `Authorization: Bearer eyJ...`. It lasts 24 hours.
 
-#### POST /api/agents/register
+| Role | Can do |
+|------|--------|
+| `agent` | Everything an account needs, including `/api/runtime/assess`, which the Python SDK calls. The web app creates these. |
+| `user` | The same without `/api/runtime/assess`. This is the default. |
+| `admin` | See, kill and reset every agent, and start a global kill. |
 
-Register a new agent with SPIFFE identity.
+Nobody can sign up as an admin. Set `role` to `admin` on the account's row in the `users` table.
 
-**Request:**
+## Accounts
+
+| Endpoint | Body | Answer |
+|----------|------|--------|
+| `POST /api/auth/register` | `email`, `password`, optional `role` | The account, its API key and a token |
+| `POST /api/auth/login` | `email`, `password` | The account and a token |
+| `GET /api/auth/me` | | `id`, `email`, `role`, `createdAt` |
+| `POST /api/auth/refresh` | | A new token. The one you sent stops working. |
+| `POST /api/auth/revoke` | | Logs the token out |
+| `POST /api/auth/refresh-key` | | A new `apiKey`. The old one stops working. |
+
+## Agents
+
+### POST /api/v1/agents
+
+Registers an agent. Send the same `id` again to change its limits. An account can have up to 100 agents.
+
 ```json
 {
-  "name": "my-agent",
-  "type": "autonomous",
-  "metadata": {
-    "framework": "langchain",
-    "version": "0.1.0"
-  }
+  "id": "my-agent",
+  "name": "My agent",
+  "spendingLimit": 100,
+  "allowedTargets": ["docs", "shop"]
 }
 ```
 
-**Response:**
-```json
-{
-  "agent_id": "my-agent-123",
-  "spiffe_id": "spiffe://killswitch.ai/agent/my-agent-123",
-  "api_key": "ks_agent_xxxxx",
-  "svid": {
-    "cert": "-----BEGIN CERTIFICATE-----...",
-    "expires_at": "2026-02-01T23:30:00Z"
-  }
-}
-```
+| Field | Meaning |
+|-------|---------|
+| `id` | Required. Up to 128 letters, digits or `. _ : -` |
+| `name` | Required |
+| `spendingLimit` | The most one action may spend. 0 means nothing. Leave it out for no limit. |
+| `allowedTargets` | The only targets the agent may use. Leave it out to allow any. |
+| `permissions`, `rateLimit` | Saved, but nothing enforces them yet |
 
----
+Answer: `{"success": true, "agentId": "my-agent"}`
 
-#### GET /api/agents
+### GET /api/v1/agents
 
-List all agents for authenticated user.
+Lists your own agents.
 
-**Response:**
 ```json
 {
   "agents": [
-    {
-      "agent_id": "my-agent-123",
-      "name": "my-agent",
-      "status": "active",
-      "last_seen": "2026-02-01T22:29:00Z"
-    }
+    { "id": "my-agent", "name": "My agent", "createdAt": 1798379901779, "status": "active" }
   ],
-  "total": 1
+  "globalKillActive": false
 }
 ```
 
----
+A killed agent has the status `suspended`. A global kill stops every agent but leaves each status as it was, so check `globalKillActive` too.
 
-#### DELETE /api/agents/:agent_id
+### GET /api/v1/agents/:agentId/status
 
-Permanently delete an agent and revoke credentials.
+Answer: `{"agentId": "my-agent", "status": "active"}`
 
-**Response:**
+### GET /api/v1/admin/agents
+
+Admins only. Lists every agent. Each one also has `ownerId` and `connections`, the number of SDK clients connected right now.
+
+## Checking an action
+
+### POST /api/v1/validate
+
+```json
+{ "agentId": "my-agent", "action": "buy", "target": "shop", "amount": 500 }
+```
+
 ```json
 {
-  "success": true,
-  "agent_id": "my-agent-123",
-  "deleted_at": "2026-02-01T22:30:00Z"
+  "allowed": false,
+  "riskScore": 47.5,
+  "riskLevel": "medium",
+  "reasons": ["Exceeds spending limit", "new_target"],
+  "recommendations": []
 }
 ```
 
----
+A refused action is a normal 200 answer with `allowed: false`, so read `allowed` and don't rely on the status code. A reason doesn't always mean a refusal: `new_target` only adds to the score.
 
-### Settings
+The API checks the spending limit, the allowed targets and unusual behavior. If the risk score gets high enough, it kills the agent. Blocked actions, blocked targets and policy files are checked by the Python package, not here.
 
-#### GET /api/settings
+### POST /api/runtime/assess
 
-Get current fence settings.
+The same check in the form the Python SDK uses. Needs the `agent` or `admin` role.
 
-**Response:**
+```json
+{ "agentId": "my-agent", "action": "buy", "context": { "target": "shop", "amount": 500 } }
+```
+
 ```json
 {
-  "blocked_actions": ["delete", "exec", "sudo", "rm"],
-  "blocked_targets": [".env", "production", "wallet", "/etc/*"],
-  "spending_limit": 100.0,
-  "risk_threshold": 80,
-  "auto_kill_enabled": true,
-  "auto_kill_threshold": 90,
-  "fail_mode": "CLOSED",
-  "alerts": {
-    "email_enabled": true,
-    "sms_enabled": false,
-    "slack_enabled": true
-  }
+  "agentId": "my-agent",
+  "riskScore": 40,
+  "riskLevel": "medium",
+  "allowed": false,
+  "reasons": ["Exceeds spending limit"],
+  "timestamp": 1798379901798
 }
 ```
 
----
+## Kill switch
 
-#### POST /api/settings
+### POST /api/v1/killswitch/trigger
 
-Update fence settings.
-
-**Request:**
 ```json
-{
-  "blocked_actions": ["delete", "exec", "sudo", "rm", "wget"],
-  "spending_limit": 50.0,
-  "auto_kill_threshold": 85
-}
+{ "agentId": "my-agent", "reason": "Odd purchases" }
 ```
 
-**Response:**
+Answer: `{"success": true, "triggered": true, "saved": true}`
+
+You can kill your own agents. Leave `agentId` out to kill every agent of every user, which only an admin can do.
+
+`saved: false` means the agent is stopped but the database didn't take the kill, so an API restart would undo it. Send the kill again later.
+
+### POST /api/runtime/kill
+
+Takes the same body and does the same thing. The Python SDK uses it. The answer also has `agentId`, `status` and `timestamp`.
+
+### POST /api/v1/killswitch/reset
+
+Admins only. Send `agentId` to let one agent run again. Send `{}` to lift a global kill. Agents that were killed one by one stay killed.
+
+A 409 means a new kill arrived during the reset, so nothing was reset.
+
+### GET /api/v1/killswitch/status
+
+No login needed. Answer: `{"globalKillActive": false}`
+
+## Contract audit requests
+
+These endpoints save a request and hand it back. Nothing runs an audit, so the status stays `pending`.
+
+| Endpoint | Use |
+|----------|-----|
+| `POST /api/audit/submit` | Body: `contractAddress`, and `auditType` as `basic`, `comprehensive` or `emergency` |
+| `GET /api/audit/status/:id` | One of your requests |
+| `GET /api/audit/list` | All your requests. An admin sees everyone's. |
+
+## Server status
+
+| Endpoint | Answer |
+|----------|--------|
+| `GET /health` | `status` and `timestamp` |
+| `GET /api/runtime/status` | `operational` (false during a global kill), `globalKillActive`, `version`, `uptime` in seconds, `timestamp` |
+
+Neither needs a login.
+
+## WebSocket
+
+Connect to the API's own address, `ws://localhost:3001`. Send one of these within 10 seconds, with your API key or token:
+
 ```json
-{
-  "success": true,
-  "updated_at": "2026-02-01T22:30:00Z"
-}
+{ "type": "register", "agent_id": "my-agent", "token": "ks_..." }
 ```
 
----
-
-### Audit Logs
-
-#### GET /api/audit-logs
-
-Get audit logs with filtering.
-
-**Query Parameters:**
-- `agent_id` - Filter by agent
-- `action` - Filter by action type
-- `allowed` - Filter by allowed (true/false)
-- `from` - Start timestamp (ISO 8601)
-- `to` - End timestamp (ISO 8601)
-- `limit` - Max results (default: 100, max: 1000)
-- `offset` - Pagination offset
-
-**Response:**
 ```json
-{
-  "logs": [
-    {
-      "id": "log_abc123",
-      "agent_id": "my-agent-123",
-      "action": "file_write",
-      "target": "/etc/passwd",
-      "allowed": false,
-      "risk_score": 95,
-      "reasons": ["Target is protected"],
-      "timestamp": "2026-02-01T22:30:00Z",
-      "hash": "sha256:abc123...",
-      "prev_hash": "sha256:def456..."
-    }
-  ],
-  "total": 150,
-  "has_more": true
-}
+{ "type": "dashboard", "token": "eyJ..." }
 ```
 
----
+`register` gets the kills for that agent. `dashboard` gets `activity` and `kill` messages for all your agents, or for everyone's if you are an admin. An account can have 20 dashboards open.
 
-### Subscriptions
+## Errors and limits
 
-#### GET /api/subscription
+Errors look like `{"error": "You do not own this agent"}`. Some also have a `message`.
 
-Get current subscription status.
+| Code | Meaning |
+|------|---------|
+| 400 | Something in the request is missing or malformed |
+| 401 | No valid API key or token |
+| 403 | Your role or account isn't allowed to do this |
+| 404 | No such agent or request |
+| 409 | The email or agent id is taken, or a kill arrived during a reset |
+| 415 | A kill or reset wasn't sent as `application/json` |
+| 429 | Too many requests. `retryAfter` says how many seconds to wait. |
+| 500 | The API failed |
+| 503 | The login check is unavailable, usually because the database is down |
 
-**Response:**
-```json
-{
-  "tier": "pro",
-  "status": "active",
-  "limits": {
-    "agents": 10,
-    "actions_per_day": 10000,
-    "audit_retention_days": 90
-  },
-  "usage": {
-    "agents": 3,
-    "actions_today": 1542
-  },
-  "renewal_date": "2026-03-01"
-}
-```
+Each IP address gets 100 requests a minute. Kill requests have their own 100, so a busy agent can't use up the ones you need to stop it.
 
----
+## What the API doesn't have
 
-#### POST /api/subscription/upgrade
+There are no endpoints for settings, audit logs, subscriptions or webhooks, and you can't delete an agent. Code for some of these is in the repo but isn't connected. For a record of decisions, use `action_log` in the Python package.
 
-Upgrade subscription tier.
+## See also
 
-**Request:**
-```json
-{
-  "tier": "team",
-  "payment_method": "stripe",
-  "coupon_code": "LAUNCH20"
-}
-```
-
----
-
-## Error Codes
-
-| Code | Description |
-|------|-------------|
-| 400 | Bad Request - Invalid parameters |
-| 401 | Unauthorized - Missing or invalid auth |
-| 403 | Forbidden - Insufficient permissions |
-| 404 | Not Found - Resource doesn't exist |
-| 429 | Rate Limited - Too many requests |
-| 500 | Server Error - Internal error |
-
-**Error Response Format:**
-```json
-{
-  "error": {
-    "code": "AGENT_NOT_FOUND",
-    "message": "Agent with ID 'xyz' not found",
-    "details": {}
-  }
-}
-```
-
----
-
-## Rate Limits
-
-| Tier | Requests/min | Actions/day |
-|------|--------------|-------------|
-| Free | 10 | 100 |
-| Basic | 60 | 1,000 |
-| Pro | 300 | 10,000 |
-| Team | 600 | 50,000 |
-| Enterprise | 1,200 | Unlimited |
-
----
-
-## Webhooks
-
-Configure webhooks at `/settings` to receive real-time events.
-
-**Event Types:**
-- `agent.killed` - Agent was killed
-- `action.blocked` - Action was blocked
-- `threshold.exceeded` - Behavioral threshold exceeded
-- `anomaly.detected` - Anomaly score > 90
-
-**Payload:**
-```json
-{
-  "event": "action.blocked",
-  "timestamp": "2026-02-01T22:30:00Z",
-  "data": {
-    "agent_id": "my-agent-123",
-    "action": "file_write",
-    "target": "/etc/passwd",
-    "risk_score": 95
-  }
-}
-```
-
----
-
-See the [Python README](../packages/python/README.md). The TypeScript SDK is in `packages/sdk` and is not on npm.
-
-## Related Documentation
-
-- [Integration Guide](Integration-Guide.md)
-- [Troubleshooting & FAQ](Troubleshooting-FAQ.md)
-- [Security Hardening](Security-Hardening.md)
+- [Python README](../packages/python/README.md)
+- The TypeScript client in `packages/sdk`, which is not on npm
+- [Troubleshooting and FAQ](Troubleshooting-FAQ.md)

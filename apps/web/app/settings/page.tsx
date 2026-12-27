@@ -77,7 +77,6 @@ export default function SettingsPage() {
   const [riskThreshold, setRiskThreshold] = useState<'low' | 'medium' | 'high'>('medium');
   const [newAction, setNewAction] = useState('');
   const [newTarget, setNewTarget] = useState('');
-  const [saved, setSaved] = useState(false);
   const [autoKill, setAutoKill] = useState(true);
   const [offlineMode, setOfflineMode] = useState(false);
 
@@ -113,27 +112,6 @@ export default function SettingsPage() {
     setBlockedTargets(blockedTargets.filter(t => t !== target));
   };
 
-  const saveSettings = async () => {
-    const settings = {
-      preset: selectedPreset,
-      blockedActions,
-      blockedTargets,
-      spendingLimit,
-      riskThreshold,
-      autoKill,
-      offlineMode
-    };
-    
-    // Save to localStorage for now (API integration later)
-    localStorage.setItem('fence_settings', JSON.stringify(settings));
-    
-    // TODO: Save to API
-    // await fetch('/api/settings', { method: 'POST', body: JSON.stringify(settings) });
-    
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
-  };
-
   const exportConfig = () => {
     const config = {
       blockedActions,
@@ -155,7 +133,10 @@ export default function SettingsPage() {
     <div style={{ padding: '2rem', maxWidth: '900px', margin: '0 auto' }}>
       <h1 style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>Fence Settings</h1>
       <p style={{ color: '#666', marginBottom: '2rem' }}>
-        Configure what your AI agents can and cannot do
+        Plan what your AI agents can and cannot do
+      </p>
+      <p role="note" style={{ background: '#fef3c7', color: '#78350f', padding: '1rem', borderRadius: '8px', marginBottom: '2rem' }}>
+        This page doesn&apos;t change any running agent. Export the rules, then put them in the FenceConfig or policy file your agent starts with.
       </p>
 
       {/* Preset Selection */}
@@ -349,20 +330,6 @@ export default function SettingsPage() {
 
       {/* Actions */}
       <section style={{ display: 'flex', gap: '1rem', paddingTop: '1rem', borderTop: '1px solid #eee' }}>
-        <button
-          onClick={saveSettings}
-          style={{
-            padding: '0.75rem 2rem',
-            background: saved ? '#22c55e' : '#3b82f6',
-            color: 'white',
-            border: 'none',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            fontWeight: 'bold'
-          }}
-        >
-          {saved ? 'Saved!' : 'Save Settings'}
-        </button>
         <button
           onClick={exportConfig}
           style={{

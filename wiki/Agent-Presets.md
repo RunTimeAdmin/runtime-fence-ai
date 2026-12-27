@@ -115,20 +115,7 @@ fence = RuntimeFence(config)
 
 ### In Settings UI
 
-1. Open `http://localhost:3000/settings`
-2. Select a preset from the dropdown
-3. Click "Apply Preset"
-4. Optionally customize further
-5. Click "Save"
-
-### Via API
-
-```bash
-curl -X POST http://localhost:3001/api/settings \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{"preset": "autonomous"}'
-```
+`http://localhost:3000/settings` lets you pick a preset, change it and export the rules as JSON. It doesn't change a running agent. Put the rules in the `FenceConfig` or policy file the agent starts with.
 
 ## Custom Presets
 

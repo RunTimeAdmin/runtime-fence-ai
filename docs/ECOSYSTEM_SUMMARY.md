@@ -87,7 +87,7 @@ pytest packages/python
 ### 3. Integration Layer ✅
 
 **Key Features**:
-- **4 Integration Patterns**: SDK, REST API, Webhook, Plugin
+- **3 Integration Patterns**: SDK, REST API, Plugin
 - **Framework Support**: LangChain, AutoGPT, custom applications
 - **Complete API Reference**: 5 core endpoints with examples
 - **7 Action Types**: File, Network, Database, System, Cryptographic
@@ -99,14 +99,13 @@ pytest packages/python
 - Custom Python applications
 - TypeScript/Node.js applications
 - REST API consumers
-- Webhook consumers
 
 **API Endpoints**:
 1. `POST /api/v1/validate` - Validate actions
-2. `POST /api/v1/agent/register` - Register agents
-3. `GET /api/v1/agent/{id}/status` - Get agent status
-4. `POST /api/v1/killswitch/activate` - Activate kill switch
-5. `GET /api/v1/agent/{id}/audit` - Get audit log
+2. `POST /api/v1/agents` - Register agents
+3. `GET /api/v1/agents/{id}/status` - Get agent status
+4. `POST /api/v1/killswitch/trigger` - Activate kill switch
+5. `POST /api/v1/killswitch/reset` - Reset it (admins)
 
 ---
 
@@ -149,7 +148,6 @@ pytest packages/python
 ### 3. Integration Strategy
 - SDK-first approach for easy adoption
 - REST API for existing applications
-- Webhook support for event-driven systems
 - Framework-specific plugins (LangChain, AutoGPT)
 
 ---
