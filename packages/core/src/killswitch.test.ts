@@ -122,7 +122,7 @@ describe('KillSwitch', () => {
         id: 'agent-1',
         name: 'Test Agent',
         owner: 'user-1',
-        permissions: ['read'],
+        permissions: ['read_file'],
         allowedTargets: ['/tmp/test.txt']
       };
 
@@ -254,6 +254,50 @@ describe('KillSwitch', () => {
 
       expect(result.reasons).toContain('Exceeds spending limit');
       expect(result.riskScore).toBeGreaterThan(0);
+    });
+  });
+
+  describe('permissions and rateLimit', () => {
+    const agent = (limits: Partial<AgentConfig>) =>
+      killSwitch.registerAgent({ id: 'agent-1', name: 'A', owner: 'user-1', permissions: [], ...limits });
+    const check = (action: string) =>
+      killSwitch.validate({ agentId: 'agent-1', action, target: 'shop', timestamp: Date.now() });
+
+    afterEach(() => jest.useRealTimers());
+
+    it('refuses an action that is not on the list, without killing the agent', async () => {
+      agent({ permissions: ['read', 'buy'] });
+      for (const action of ['sell', 'read_file', 'Buy', '']) {
+        for (let i = 0; i < 20; i++) {
+          expect(await check(action)).toMatchObject({ allowed: false, reasons: expect.arrayContaining(['Action not permitted']) });
+        }
+      }
+      expect(killSwitch.getAgentStatus('agent-1')).toBe('active');
+      expect((await check('buy')).allowed).toBe(true);
+    });
+
+    it('allows any action when the list is empty', async () => {
+      agent({ permissions: [] });
+      expect((await check('anything')).allowed).toBe(true);
+    });
+
+    it('refuses checks past the rate limit until the minute is over', async () => {
+      jest.useFakeTimers();
+      agent({ rateLimit: 2 });
+      expect((await check('buy')).allowed).toBe(true);
+      expect((await check('buy')).allowed).toBe(true);
+      agent({ rateLimit: 2 }); // registering again must not start a new count
+      expect(await check('buy')).toMatchObject({ allowed: false, reasons: expect.arrayContaining(['Exceeds rate limit']) });
+      jest.advanceTimersByTime(59_000);
+      expect((await check('buy')).allowed).toBe(false);
+      jest.advanceTimersByTime(1_000);
+      expect((await check('buy')).allowed).toBe(true);
+      expect(killSwitch.getAgentStatus('agent-1')).toBe('active');
+    });
+
+    it('takes a rate limit of 0 as no checks at all', async () => {
+      agent({ rateLimit: 0 });
+      expect((await check('buy')).allowed).toBe(false);
     });
   });
 

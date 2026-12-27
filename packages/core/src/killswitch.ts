@@ -2,10 +2,13 @@ import { AgentConfig, KillSwitchConfig, TransactionRequest, ValidationResult, Ki
 import { CircuitBreaker } from './circuit-breaker';
 import { BehavioralAnalyzer } from './behavioral-analyzer';
 
+const RATE_WINDOW_MS = 60_000;
+
 export class KillSwitch {
   private config: KillSwitchConfig;
   private agents: Map<string, AgentConfig> = new Map();
   private agentStatus: Map<string, AgentStatus> = new Map();
+  private checkCounts: Map<string, { count: number; resetAt: number }> = new Map();
   private circuitBreaker: CircuitBreaker;
   private behavioralAnalyzer: BehavioralAnalyzer;
   private eventListeners: ((event: KillSwitchEvent) => void)[] = [];
@@ -53,6 +56,13 @@ export class KillSwitch {
     if (agent.spendingLimit !== undefined && tx.amount && tx.amount > agent.spendingLimit) {
       riskScore += 40; limitBroken = true; reasons.push('Exceeds spending limit');
     }
+    // These two don't add to the score: a refusal is enough, and a busy agent shouldn't get itself killed
+    if (agent.permissions?.length && !agent.permissions.includes(tx.action)) {
+      limitBroken = true; reasons.push('Action not permitted');
+    }
+    if (agent.rateLimit !== undefined && this.countCheck(tx.agentId) > agent.rateLimit) {
+      limitBroken = true; reasons.push('Exceeds rate limit');
+    }
     const behavior = this.behavioralAnalyzer.analyzeTransaction(tx);
     riskScore += behavior.anomalyScore * 0.5;
     reasons.push(...behavior.flags);
@@ -66,6 +76,17 @@ export class KillSwitch {
       this.triggerKillSwitch(tx.agentId, 'automatic', reasons.join(', '));
     }
     return { allowed, riskScore: Math.min(riskScore, 100), riskLevel, reasons, recommendations };
+  }
+
+  /** How many checks the agent has made in the current minute, this one included. */
+  private countCheck(agentId: string): number {
+    const now = Date.now();
+    let entry = this.checkCounts.get(agentId);
+    if (!entry || now >= entry.resetAt) {
+      entry = { count: 0, resetAt: now + RATE_WINDOW_MS };
+      this.checkCounts.set(agentId, entry);
+    }
+    return ++entry.count;
   }
 
   triggerKillSwitch(agentId: string | null, trigger: 'manual' | 'automatic' | 'policy' | 'emergency', reason: string): void {

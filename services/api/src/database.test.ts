@@ -143,6 +143,15 @@ describe('Restart', () => {
     expect(over.body).toMatchObject({ allowed: false, reasons: expect.arrayContaining(['Exceeds spending limit']) });
   });
 
+  it('keeps permissions and the rate limit', async () => {
+    await post(alice, '/api/v1/agents', { id: 'a1', name: 'A', permissions: ['buy'], rateLimit: 1 }).expect(200);
+    await restart();
+    const check = async (action: string) =>
+      (await post(alice, '/api/runtime/assess', { agentId: 'a1', action, context: { target: 'shop' } })).body;
+    expect(await check('sell')).toMatchObject({ allowed: false, reasons: expect.arrayContaining(['Action not permitted']) });
+    expect(await check('buy')).toMatchObject({ allowed: false, reasons: expect.arrayContaining(['Exceeds rate limit']) });
+  });
+
   it('keeps a global kill until it is reset, and keeps its history', async () => {
     await kill(admin).expect(200);
     await restart();

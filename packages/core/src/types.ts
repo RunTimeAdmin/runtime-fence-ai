@@ -8,9 +8,9 @@ export interface AgentConfig {
   id: string;
   name: string;
   owner: string;
-  permissions: string[];
+  permissions: string[]; // the actions it may take, by exact name; empty allows any
   spendingLimit?: number;
-  rateLimit?: number;
+  rateLimit?: number; // checks per minute
   allowedTargets?: string[];
 }
 

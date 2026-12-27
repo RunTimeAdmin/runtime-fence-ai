@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The API enforces an agent's `permissions` and `rateLimit`. It used to save them and ignore them. `permissions` lists the actions the agent may take, by exact name, and an empty list allows any. `rateLimit` is checks per minute. **Look at your agents before you update:** one registered with `["read"]` is now refused `read_file`. Breaking either limit refuses the action and never kills the agent.
+
 ### Security
 - The API stores only a SHA-256 hash of each API key. It used to store the key itself, so a copy of the `users` table gave working access to every account. Existing keys keep working. To convert the ones already saved, update the API, then run `infrastructure/database/hash_api_keys.sql`. Backups and database request logs from before that can still hold the old keys: if any may have leaked, replace the keys with `POST /api/auth/refresh-key`.
 - Behind a proxy, the API counted every caller as one address, so anyone could use up the 100 requests a minute and get kill requests refused. Set `TRUST_PROXY` to the number of proxies in front of the API and each caller gets their own limit. Nothing changes until you set it.
