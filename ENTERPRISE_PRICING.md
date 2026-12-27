@@ -1,5 +1,7 @@
 # Runtime Fence - Enterprise Edition Pricing Strategy
 
+> **This is a plan from February 2026.** None of these editions exist or are on sale. Runtime Fence has no SOC 2, ISO 27001, PCI-DSS or HIPAA certification and no paid support, and the SPIFFE work isn't finished. The [FAQ](docs/Troubleshooting-FAQ.md) says what works today.
+
 **Document Status:** Business Strategy
 **Last Updated:** February 2, 2026
 
@@ -273,7 +275,7 @@ Runtime Fence offers a dual-tier solution:
 
 ## Next Steps
 
-1. ✅ Complete SPIFFE/SPIRE integration (DONE)
+1. [ ] Complete SPIFFE/SPIRE integration
 2. [ ] Develop enterprise sales collateral
 3. [ ] Identify design partners
 4. [ ] Begin compliance certification

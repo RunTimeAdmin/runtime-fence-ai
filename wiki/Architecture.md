@@ -2,30 +2,7 @@
 
 ## System Overview
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         RUNTIME FENCE PROTOCOL                               │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                              │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                    LAYER 2: SPIFFE IDENTITY                          │   │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌────────────┐ │   │
-│  │  │ Unique ID   │  │ Auto-Rotate │  │ Instant     │  │ Immutable  │ │   │
-│  │  │ Per Agent   │  │ Credentials │  │ Revocation  │  │ Audit Logs │ │   │
-│  │  └─────────────┘  └─────────────┘  └─────────────┘  └────────────┘ │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-│                                      │                                      │
-│                                      ▼                                      │
-│  ┌─────────────────────────────────────────────────────────────────────┐   │
-│  │                    LAYER 1: RUNTIME FENCE                            │   │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌────────────┐ │   │
-│  │  │ Action      │  │ Risk        │  │ Circuit     │  │ Kill       │ │   │
-│  │  │ Monitoring  │  │ Scoring     │  │ Breaker     │  │ Switch     │ │   │
-│  │  └─────────────┘  └─────────────┘  └─────────────┘  └────────────┘ │   │
-│  └─────────────────────────────────────────────────────────────────────┘   │
-│                                                                              │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+The Python package is the part that matters. It runs inside your agent's process, checks each action and works without a server. You can also run the API and web app, which add accounts, a list of your agents and remote kills.
 
 ## Data Flow
 
@@ -56,8 +33,8 @@
        │                              │         │
        ▼                              ▼         ▼
 ┌─────────────────────────────────────────────────────┐
-│                    AUDIT LOG                         │
-│  [SPIFFE ID] [Action] [Risk Score] [Result] [Time]  │
+│              ACTION LOG (in memory)                  │
+│  [Action] [Target] [Risk Score] [Reasons] [Time]    │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -137,56 +114,20 @@
 │  users                 Accounts, API keys, tiers                │
 │  agents                Agents and who owns them                 │
 │  kill_signals          Who killed what, and why                 │
-│  audit_logs            Immutable trail                          │
-│  subscriptions         Stripe payments                          │
+│  audit_logs            Not written to yet                      │
 └────────────────────────────────────────────────────────────────┘
-                                │
-                                ▼
 ```
 
-## Security Layers
+## Security
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    SECURITY ARCHITECTURE                     │
-├─────────────────────────────────────────────────────────────┤
-│                                                              │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  AUTHENTICATION                                      │   │
-│  │  • Email and password, or API key                    │   │
-│  │  • JWT tokens (24-hour expiry)                       │   │
-│  │  • SPIFFE IDs for agents                             │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                            │                                 │
-│                            ▼                                 │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  AUTHORIZATION                                       │   │
-│  │  • SPIFFE ID → permissions mapping                   │   │
-│  │  • RLS policies in Supabase                          │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                            │                                 │
-│                            ▼                                 │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  MONITORING                                          │   │
-│  │  • Circuit breaker (failure detection)              │   │
-│  │  • Anomaly scoring                                   │   │
-│  │  • Rate limiting                                     │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                            │                                 │
-│                            ▼                                 │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  ENFORCEMENT                                         │   │
-│  │  • Instant kill via SPIFFE revocation               │   │
-│  │  • Real-time broadcast to all services              │   │
-│  │  • Immutable audit logging                          │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                              │
-└─────────────────────────────────────────────────────────────┘
-```
+- **Accounts:** email and password, or an API key. Tokens last 24 hours.
+- **Permissions:** an account sees and kills its own agents. Only an admin sees every agent, resets one or starts a global kill.
+- **Limits:** 100 requests a minute from each IP address, with a separate limit for kills.
+- **Agents:** an agent connects with its owner's API key. See [SPIFFE Integration](SPIFFE-Integration.md) for the experimental identity support.
 
 ## Related Pages
 
-- [[Home]]
-- [[SPIFFE-Integration]]
-- [[Enterprise-Edition]]
-- [[API-Reference]]
+- [Home](Home.md)
+- [SPIFFE Integration](SPIFFE-Integration.md)
+- [Enterprise Edition](Enterprise-Edition.md)
+- [API Reference](API-Reference.md)

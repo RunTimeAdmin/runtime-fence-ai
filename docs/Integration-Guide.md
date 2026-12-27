@@ -60,7 +60,6 @@ agent = initialize_agent(tools, OpenAI(), agent_type="zero-shot-react-descriptio
 result = agent.run("Find information about AI safety")
 print(result)
 ```
-```
 
 ### LangChain Callback Handler
 
@@ -118,13 +117,16 @@ fence = RuntimeFence(FenceConfig(
     ]
 ))
 
-# Monkey-patch dangerous functions
+# Check every subprocess.run() command. This doesn't cover os.system() or Popen.
 import subprocess
 original_run = subprocess.run
 
-@fence.wrap_function("shell_exec", "subprocess")
-def protected_run(*args, **kwargs):
-    return original_run(*args, **kwargs)
+def protected_run(args, *rest, **kwargs):
+    command = args if isinstance(args, str) else " ".join(map(str, args))
+    result = fence.validate("shell_exec", command)
+    if not result.allowed:
+        raise PermissionError(f"Blocked: {result.reasons}")
+    return original_run(args, *rest, **kwargs)
 
 subprocess.run = protected_run
 
@@ -328,54 +330,55 @@ article = writer.write(research_results)
 
 ## Custom Agents
 
-### Decorator Pattern
+### Check the Real Target
+
+`@fence.wrap_function(action, target)` checks the action name, the fixed target you type and an argument called `amount`. It never sees the path or command a call was made with. When that matters, call `validate()` yourself:
 
 ```python
+import subprocess
 from runtime_fence import RuntimeFence, FenceConfig
 
 fence = RuntimeFence(FenceConfig(
     agent_id="custom-agent",
-    blocked_actions=["delete", "rm", "sudo"],
+    blocked_actions=["file_delete"],
+    blocked_targets=[".env", "*.pem"],
     spending_limit=100.0
 ))
 
 class MyAgent:
-    @fence.wrap_function("file_read", "filesystem")
+    def _check(self, action: str, target: str):
+        result = fence.validate(action, target)
+        if not result.allowed:
+            raise PermissionError(f"Blocked: {result.reasons}")
+
     def read_file(self, path: str) -> str:
+        self._check("file_read", path)
         with open(path, 'r') as f:
             return f.read()
-    
-    @fence.wrap_function("file_write", "filesystem")
+
     def write_file(self, path: str, content: str):
+        self._check("file_write", path)
         with open(path, 'w') as f:
             f.write(content)
-    
-    @fence.wrap_function("api_call", "external")
-    def call_api(self, url: str, data: dict):
-        return requests.post(url, json=data)
-    
-    @fence.wrap_function("shell_exec", "dangerous")
+
     def run_command(self, cmd: str):
+        self._check("shell_exec", cmd)
         return subprocess.run(cmd, shell=True, capture_output=True)
 
 # Usage
 agent = MyAgent()
-content = agent.read_file("document.txt")  # Allowed
-agent.write_file("output.txt", content)    # Allowed
-agent.run_command("rm -rf /")              # BLOCKED by fence
+agent.write_file("output.txt", "hello")      # Allowed
+content = agent.read_file("output.txt")      # Allowed
+agent.read_file("server.pem")                # Raises PermissionError
 ```
+
+Reading a blocked key file, or running a dangerous command such as `rm -rf /`, also trips the kill switch.
 
 ---
 
 ## Environment Variables
 
-Runtime Fence supports offline mode by default (no API calls):
-
-```bash
-# Optional configuration
-FENCE_AGENT_ID=my-agent
-FENCE_LOG_LEVEL=INFO
-```
+The Python package works offline and needs none. `FENCE_POLICY_PATH` names the policy file to load when `policy_path` isn't set.
 
 For full configuration options, see [Configuration Guide](../wiki/Configuration.md).
 
@@ -397,7 +400,7 @@ fence = RuntimeFence(FenceConfig(
 result = fence.validate("read", "file.txt")
 assert result.allowed == True
 
-result = fence.validate("delete", "file.txt")
+result = fence.validate("delete", "report")
 assert result.allowed == False
 assert "delete" in result.reasons[0].lower()
 
@@ -410,4 +413,4 @@ print("Integration tests passed!")
 
 - [API Reference](API-Reference.md)
 - [Troubleshooting & FAQ](Troubleshooting-FAQ.md)
-- [Security Hardening](Security-Hardening.md)
+- [Security Hardening](../wiki/Security-Hardening.md)

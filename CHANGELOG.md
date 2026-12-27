@@ -16,7 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/admin` no longer shows invented revenue, module status and service health.
 - `/settings` no longer says "Saved!". It never sent the rules to an agent or the API. It now says so and exports them.
 - The API reference describes the API as it is. It used to list endpoints for settings, audit logs, subscriptions and webhooks that don't exist.
-- The leaked API key steps in the FAQ work.
+- The FAQ is rewritten from the code. It claimed a 99.9% uptime SLA, SOC 2 and ISO 27001 readiness, and a self-audit report that isn't in the repo, and its examples called functions that don't exist.
+- The README, wiki and landing page no longer claim kill times nobody measured, SPIFFE revocation, a circuit breaker for agents or hash-chained audit logs. The preset, configuration and alert pages match the code.
+- The Integration Guide checks the real command and path. Its old example said `rm -rf /` was blocked, but the decorator only saw a fixed label and let it through.
+
+### Known issues
+- On Windows, `kill_process()` can't end a console program. It returns `PERMISSION_DENIED` and never forces it.
+- On Mac and Linux, `kill_process()` also ends its caller if both are in the same process group. Start the agent with `start_new_session=True`.
 
 ## [1.2.0] - 2026-12-27
 

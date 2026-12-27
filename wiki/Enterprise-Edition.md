@@ -1,6 +1,6 @@
 # Enterprise Edition
 
-The Runtime Fence Enterprise Edition provides full SPIFFE/SPIRE integration for large-scale AI agent deployments.
+> **This is a plan.** The Enterprise Edition doesn't exist and isn't on sale. Runtime Fence has no SOC 2, ISO 27001, PCI-DSS or HIPAA certification and no paid support.
 
 ## Target Market
 
@@ -10,7 +10,7 @@ The Runtime Fence Enterprise Edition provides full SPIFFE/SPIRE integration for 
 - Government agencies
 - Regulated industries
 
-## Pricing Tiers
+## Planned Pricing
 
 | Tier | Annual License | Agents | Clusters | Support |
 |------|----------------|--------|----------|---------|
@@ -18,7 +18,7 @@ The Runtime Fence Enterprise Edition provides full SPIFFE/SPIRE integration for 
 | **Gold** | $300,000 | 500 | 5 | 24/7, 1hr |
 | **Platinum** | $750,000 | Unlimited | Unlimited | 24/7, 15min |
 
-## Features Beyond Standard
+## Planned Features
 
 ### Zero-Trust Identity
 - Full SPIFFE/SPIRE integration
@@ -44,28 +44,13 @@ The Runtime Fence Enterprise Edition provides full SPIFFE/SPIRE integration for 
 - Custom integration support
 - Quarterly security reviews
 
-## Implementation Timeline
+## Planned Implementation
 
 | Tier | Implementation | Duration |
 |------|----------------|----------|
 | Silver | $25,000 | 1-2 weeks |
 | Gold | $75,000 | 3-4 weeks |
 | Platinum | $150,000 | 6-8 weeks |
-
-## ROI Analysis
-
-### Cost of AI Security Breach
-- Financial impact: $2.5M - $10M
-- Regulatory fines: $500K - $2M
-- Reputation damage: $1M - $5M
-- **Total risk: $4.5M - $18M**
-
-### ROI if Prevents ONE Breach
-| Investment (3yr) | Breach Prevented | ROI |
-|------------------|------------------|-----|
-| $2.4M (Platinum) | $4.5M | 187% |
-| $2.4M (Platinum) | $10M | 316% |
-| $2.4M (Platinum) | $18M | 650% |
 
 ## Contact
 
@@ -74,6 +59,6 @@ For Enterprise Edition inquiries:
 
 ## Related Pages
 
-- [[Home]]
-- [[SPIFFE-Integration]]
-- [[API-Reference]]
+- [Home](Home.md)
+- [SPIFFE Integration](SPIFFE-Integration.md)
+- [API Reference](API-Reference.md)

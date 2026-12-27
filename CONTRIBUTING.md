@@ -78,7 +78,7 @@ If you find a security vulnerability, [report it privately on GitHub](https://gi
 ## Questions?
 
 - Open a discussion on GitHub
-- Check the [Wiki](https://github.com/RunTimeAdmin/runtime-fence-ai/wiki)
+- Check the [wiki folder](wiki/Home.md)
 
 ## License
 

@@ -1,4 +1,7 @@
 # Runtime Fence - Project Status
+
+> **This is the status from February 2026, kept for the record.** Some of it was wrong then and more is out of date now, including the kill times, the hash-chained audit logs, the circuit breaker and the comparison with other vendors. See the [README](README.md), the [FAQ](docs/Troubleshooting-FAQ.md) and the [changelog](CHANGELOG.md).
+
 **Last Updated:** February 1, 2026
 
 ---

@@ -126,7 +126,7 @@ tools = wrap_tools_with_fence(tools, fence)
 - **Target Protection** - Block sensitive files/APIs
 - **Spending Limits** - Control costs
 - **Risk Scoring** - Automatic risk assessment
-- **Audit Logging** - Complete action history
+- **Action Log** - The last 10,000 checks, in memory
 - **Offline Mode** - On unless you set `api_key` or `api_url`
 - **Policy Files and Presets** - `policy_path="fence_policy.yaml"` or `preset="coding-assistant"`
 
@@ -141,6 +141,8 @@ def call_external_api(data):
 call_external_api({"key": "value"})
 ```
 
+The decorator checks the action name, the target you typed and an argument called `amount`. It doesn't see the other arguments, so for a shell command or a file path, call `fence.validate(action, the_command)` yourself.
+
 ## CLI Commands
 
 ```bash
@@ -152,7 +154,7 @@ fence version   # Check version
 ## Links
 
 - **GitHub:** https://github.com/RunTimeAdmin/runtime-fence-ai
-- **Documentation:** https://github.com/RunTimeAdmin/runtime-fence-ai/wiki
+- **Documentation:** https://github.com/RunTimeAdmin/runtime-fence-ai/tree/main/wiki
 - **Issues:** https://github.com/RunTimeAdmin/runtime-fence-ai/issues
 
 ## License
