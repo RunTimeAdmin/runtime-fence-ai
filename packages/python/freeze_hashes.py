@@ -33,7 +33,11 @@ def compute_hashes(base_dir=None):
     for fname in sorted(os.listdir(package)):
         if fname.endswith(".py") and fname != "_frozen_hashes.py":
             with open(os.path.join(package, fname), "rb") as f:
-                digest = hashlib.sha256(f.read()).hexdigest()
+                data = f.read()
+            if b"\r\n" in data:
+                # The released files have LF endings, so these hashes would never match them
+                raise SystemExit(f"{fname} has Windows line endings, convert it to LF first")
+            digest = hashlib.sha256(data).hexdigest()
             hashes[fname] = f"sha256:{digest}"
     return hashes
 
