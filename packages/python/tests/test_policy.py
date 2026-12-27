@@ -268,3 +268,16 @@ def test_an_action_allowlist_stays_exact():
     f = fence("allowed_actions: [read]")
     assert allowed(f, "read", "notes")
     assert not allowed(f, "Read", "notes")
+
+
+def test_policy_can_ask_a_person_globally_and_per_agent():
+    asked = []
+    f = fence(
+        "ask_actions: [send]\nagents: {bot: {ask_actions: [Deploy]}}",
+        ask_actions=["buy"],
+        approver=lambda r: asked.append(r.action) or False,
+    )
+    for action in ("send", "deploy", "buy"):
+        assert not allowed(f, action, "x")
+    assert allowed(f, "read", "x")
+    assert asked == ["send", "deploy", "buy"]

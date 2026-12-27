@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- The fence can ask a person first. List actions in `ask_actions`, in `FenceConfig` or a policy file, and set `approver` to `ask_in_terminal` or your own function. A yes covers that one call. No answer within `approval_timeout` (five minutes) refuses it, and so does an error or having no approver. Nothing changes unless you set `ask_actions`.
+
+### Changed
+- Tools from `wrap_tools_with_fence()` run the fence's check in a thread when called with `await`, so waiting for an answer doesn't stop the event loop. The tool itself runs where it did before.
+
 ## [1.2.3] - 2026-12-27
 
 ### Changed

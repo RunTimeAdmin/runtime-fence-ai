@@ -113,3 +113,25 @@ def test_wrapped_tool_checks_defaults():
     fenced = wrap_tools_with_fence([read], make(blocked_targets=["production"]))[0]
     with pytest.raises(PermissionError):
         fenced.invoke({})
+
+
+def test_waiting_for_a_person_does_not_stop_the_event_loop():
+    async def main():
+        answer = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def approver(request):
+            assert "rm.txt" in request.details
+            return asyncio.run_coroutine_threadsafe(answer.wait(), loop).result()
+
+        fence = make(
+            ask_actions=["read"], approver=approver, approval_timeout=20
+        )
+        fenced = wrap_tools_with_fence([read], fence)[0]
+        call = asyncio.create_task(fenced.ainvoke({"path": "rm.txt"}))
+        await asyncio.sleep(0.2)
+        assert not call.done()
+        answer.set()
+        assert await call == "ran"
+
+    asyncio.run(main())

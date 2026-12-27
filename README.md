@@ -40,6 +40,7 @@ fence test
 
 - **🔴 Kill Switch** - Refuse every action until you reset it
 - **🚫 Action Blocking** - Define what actions agents cannot take
+- **🙋 Ask First** - Have a person approve the actions you list, one call at a time
 - **🛡️ Target Protection** - Block access to sensitive files, APIs, or systems
 - **💰 Spending Limits** - Control how much an agent can spend
 - **📊 Risk Scoring** - Automatic risk assessment of every action
@@ -123,6 +124,21 @@ call_external_api({"key": "value"})
 ```
 
 The decorator checks the action name, the target you typed and an argument called `amount`. It doesn't see your function's other arguments, so for a shell command or a file path, call `fence.validate(action, the_command)` yourself.
+
+### Ask a Person First
+
+```python
+from runtime_fence import RuntimeFence, FenceConfig, ask_in_terminal
+
+fence = RuntimeFence(FenceConfig(
+    agent_id="mail-agent",
+    ask_actions=["send_email", "delete"],
+    approver=ask_in_terminal,
+))
+fence.validate("send_email", "ann@example.com")  # waits for you to type yes
+```
+
+A yes covers that one call. "No", an error or five minutes without an answer refuses it. The fence only asks about actions its other checks allow, so a yes can't override a block. To ask in a chat or a web page instead, [pass your own function](wiki/Configuration.md#asking-a-person).
 
 ---
 
@@ -524,6 +540,7 @@ Beta. The [FAQ](docs/Troubleshooting-FAQ.md#can-i-use-this-in-production) lists 
 - [x] Kill switch
 - [x] Python SDK (`pip install runtime-fence`)
 - [x] Action blocking & target protection
+- [x] Asking a person before an action
 - [x] Risk scoring & action log
 - [x] CLI tools (`fence test`, `fence status`)
 - [x] Offline mode (no API required)
