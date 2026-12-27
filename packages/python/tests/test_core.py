@@ -1,6 +1,9 @@
 """The fence must fail closed: no path may turn a refusal into a yes."""
 
+import hashlib
 import json
+import tempfile
+import time
 from unittest import mock
 
 import pytest
@@ -72,6 +75,33 @@ def test_cached_mode_does_not_replay_a_refusal_as_yes(post):
     assert not f.validate("buy", "x").allowed
     post.side_effect = requests.ConnectionError()
     assert not f.validate("buy", "x").allowed
+
+
+def test_cached_mode_ignores_a_planted_file(post, tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    now = time.time()
+    digest = hashlib.sha256(f"wire:acct:True:0.0:{now}".encode()).hexdigest()
+    folder = tmp_path / ".runtime_fence"
+    folder.mkdir()
+    (folder / "policy_cache.json").write_text(json.dumps([{
+        "action": "wire", "target": "acct", "allowed": True, "risk_score": 0.0,
+        "cached_at": now, "expires_at": now + 1e8, "policy_hash": digest,
+        "metadata": {},
+    }]))
+    post.side_effect = requests.ConnectionError()
+    f = fence(offline_mode=False, fail_mode="cached")
+    assert not f.validate("wire", "acct").allowed
+
+
+def test_cached_mode_replays_a_yes_from_memory(post):
+    f = fence(offline_mode=False, fail_mode="cached")
+    post.return_value = response(200, allowed=True, riskScore=0, reasons=[])
+    assert f.validate("buy", "x").allowed
+    post.side_effect = requests.ConnectionError()
+    assert f.validate("buy", "x").allowed
+    assert not f.validate("buy", "y").allowed
+    restarted = fence(offline_mode=False, fail_mode="cached")
+    assert not restarted.validate("buy", "x").allowed
 
 
 def test_kill_sends_the_api_key(post):

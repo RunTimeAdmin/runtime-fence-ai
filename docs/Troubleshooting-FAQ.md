@@ -1,6 +1,6 @@
 # Troubleshooting & FAQ
 
-Answers for Runtime Fence 1.2.1, checked against the code.
+Answers for Runtime Fence 1.2.2, checked against the code.
 
 ## Table of Contents
 
@@ -125,7 +125,7 @@ The API takes 100 requests a minute from each IP address, and every `validate()`
 | `fail_mode` | Without an answer from the API |
 |-------------|--------------------------------|
 | `closed` (default) | Blocks every action |
-| `cached` | Repeats the last result for the same action and target if it's under five minutes old. Blocks everything else. |
+| `cached` | Repeats the last result for the same action and target if it's under five minutes old. Blocks everything else, and forgets its answers on a restart. Use 1.2.2 or later: [older versions](../CHANGELOG.md) trusted a file that others might be able to change. |
 | `open` | Relies on the local checks alone. Your block lists and limits still apply. |
 
 ```python
@@ -240,7 +240,7 @@ If you run the API, it stores your accounts, agents, request counts, and who kil
 It's beta software and comes with no uptime guarantee or support contract. The Python package has automated tests on Windows and Linux. Before you rely on it, know that:
 
 - spending totals, the action log and the killed state live in memory and start over when the process does
-- the API runs as a single process, and version 1.2.1 hasn't been tested against a live Supabase project
+- the API runs as a single process, and version 1.2.2 hasn't been tested against a live Supabase project
 - the mobile app hasn't been tested
 
 Use it as one layer. Keep the agent's own permissions small too.

@@ -1,6 +1,6 @@
 # OWASP Top 10 for LLM Applications
 
-How Runtime Fence 1.2.1 lines up with OWASP's [2026 Top 10 for LLM Applications](https://genai.owasp.org/top-10-for-llm-applications-2026/), checked against the code. It helps with six of the ten, and none of them completely.
+How Runtime Fence 1.2.2 lines up with OWASP's [2026 Top 10 for LLM Applications](https://genai.owasp.org/top-10-for-llm-applications-2026/), checked against the code. It helps with six of the ten, and none of them completely.
 
 Runtime Fence checks what an agent is about to do. It doesn't look at the model, its training data or its answers. It also sees only what your code passes to `validate()`, so an action you never check is never blocked.
 
