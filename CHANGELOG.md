@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
 ### Fixed
 - `validate()` now blocks a blocked action, a blocked target, a policy block or allowlist miss, and a spend over the limit on every `risk_threshold`. Before, one blocked action (risk 50) or an over-limit spend (risk 40) came back `allowed=True` on the default HIGH threshold. Risk scores are unchanged.
 - `from runtime_fence import RuntimeFence` works in an installed package. The `runtime_fence/` folder used to hide `runtime_fence.py`, so the import failed in 1.1.0. The engine is now `runtime_fence/core.py`.
@@ -37,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A spending limit of 0 in a policy means spend nothing. Leave the key out for no limit.
 - `pystray` and `Pillow` moved to the `desktop` extra. The tray app needs `pip install runtime-fence[desktop]`.
 - `action_log` keeps the last 10,000 results.
+- Alert emails come from `SMTP_USER` unless `ALERT_FROM_EMAIL` is set. The old default was an address at a domain the project no longer has.
+- Security reports go through GitHub's private vulnerability reporting.
 - Importing the library no longer configures the root logger.
 
 ### Security

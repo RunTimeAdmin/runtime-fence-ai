@@ -9,7 +9,7 @@ description = "AI Agent Safety Control - Kill switch and guardrails for AI agent
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
-    {name = "Runtime Fence Team", email = "team@runtimefence.com"}
+    {name = "Runtime Fence Team"}
 ]
 keywords = [
     "ai",

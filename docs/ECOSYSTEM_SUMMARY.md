@@ -159,7 +159,7 @@ pytest packages/python
 - **Website**: https://github.com/RunTimeAdmin/runtime-fence-ai
 - **GitHub**: https://github.com/RunTimeAdmin/runtime-fence-ai
 - **Twitter**: @DeFiAuditCCIE
-- **Security**: security@runtimefence.com
+- **Security**: [Report privately on GitHub](https://github.com/RunTimeAdmin/runtime-fence-ai/security/advisories/new)
 
 ---
 

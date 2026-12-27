@@ -34,7 +34,7 @@ class AlertConfig:
     smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
     smtp_user: str = os.getenv("SMTP_USER", "")
     smtp_password: str = os.getenv("SMTP_PASSWORD", "")
-    from_email: str = os.getenv("ALERT_FROM_EMAIL", "alerts@runtimefence.com")
+    from_email: str = os.getenv("ALERT_FROM_EMAIL") or os.getenv("SMTP_USER", "")
     to_emails: List[str] = None
     
     # SMS settings (Twilio)
