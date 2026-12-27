@@ -247,6 +247,10 @@ class ActionResult:
     timestamp: float
 
 
+def _action_name(name: str) -> str:
+    return name.strip().lower()
+
+
 class RuntimeFence:
     """
     The fence that wraps around your AI agent.
@@ -544,6 +548,9 @@ class RuntimeFence:
         """Run every check for one action."""
         targets = [target] if isinstance(target, str) else list(target)
         target = ", ".join(targets)
+        # "Delete " must not get past a rule for "delete". Allowlists and the
+        # API still see the name as given, which can only refuse more.
+        action_name = _action_name(action)
 
         # Rate limiting check
         agent_id = (metadata or {}).get("agent_id", self.config.agent_id)
@@ -696,7 +703,7 @@ class RuntimeFence:
 
         # Action simulation (dry run)
         for item in targets if self._sandbox else ():
-            sim_result = self._sandbox.simulate(action, item, metadata)
+            sim_result = self._sandbox.simulate(action_name, item, metadata)
             if not sim_result.safe:
                 logger.warning(f"Sandbox blocked: {sim_result.blocked_reason}")
                 self._auto_kill(max(sim_result.risk_score, 90))
@@ -716,7 +723,7 @@ class RuntimeFence:
         # Local checks (fast)
 
         # Check blocked actions
-        if action in self.config.blocked_actions:
+        if self._is_blocked(self.config.blocked_actions, action):
             reasons.append(f"Action '{action}' is blocked")
             risk_score += 50
             hard_block = True
@@ -732,7 +739,7 @@ class RuntimeFence:
             p = self._policy
             agent_policy = self._policy_for(agent_id)
 
-            if action in p.blocked_actions:
+            if self._is_blocked(p.blocked_actions, action):
                 reasons.append(f"Action '{action}' blocked by policy")
                 risk_score += 50
                 hard_block = True
@@ -770,7 +777,7 @@ class RuntimeFence:
                     risk_score += 90
                     hard_block = True
 
-                if action in (agent_policy.blocked_actions or []):
+                if self._is_blocked(agent_policy.blocked_actions or [], action):
                     reasons.append(
                         f"Action blocked for agent {agent_id} by policy"
                     )
@@ -846,7 +853,7 @@ class RuntimeFence:
             try:
                 allowed_bt, breach = self._behavioral.check_action(
                     agent_id=agent_id,
-                    action_type=action,
+                    action_type=action_name,
                     target=target
                 )
                 if not allowed_bt and breach:
@@ -998,6 +1005,12 @@ class RuntimeFence:
         )
 
         return result
+
+    @staticmethod
+    def _is_blocked(names: Sequence[str], action: str) -> bool:
+        return action in names or _action_name(action) in map(
+            _action_name, names
+        )
 
     @staticmethod
     def _hits_any(patterns: Sequence[str], targets: Sequence[str]) -> bool:

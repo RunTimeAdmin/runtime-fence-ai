@@ -5,7 +5,7 @@
 | Option | Default | What it does |
 |--------|---------|--------------|
 | `agent_id` | required | Name of this agent |
-| `blocked_actions` | `[]` | Actions to refuse. The name has to match exactly. |
+| `blocked_actions` | `[]` | Actions to refuse. The whole name has to match; letter case and outer spaces don't matter. |
 | `blocked_targets` | `[]` | Targets to refuse: plain text, globs (`*.pem`) or regexes (`re:^db-\d+$`) |
 | `spending_limit` | `1000.0` | Most this fence may spend in total |
 | `risk_threshold` | `RiskLevel.HIGH` | See [Risk Thresholds](#risk-thresholds) |
