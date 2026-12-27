@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-27
+
+### Security
+- `fail_mode="cached"` no longer trusts a file. The fence read saved answers from `.runtime_fence/policy_cache.json` in the temp folder, so anyone who could write there could get an action approved while the API was down. Block lists and spending limits still applied, and the default, `closed`, wasn't affected. Answers now stay in memory and a restart forgets them. You can delete the old file.
+
+### Removed
+- `cache_file_path` in `FailModeConfig`. There is no file any more.
+
+### Fixed
+- The OWASP page is rewritten from the code for OWASP's 2026 list. It called all ten risks "Implemented", used the 2023-24 names under a 2025 label, and credited modules the fence never runs. The fence helps with six of the ten, partly.
+
 ## [1.2.1] - 2026-12-27
 
 ### Added

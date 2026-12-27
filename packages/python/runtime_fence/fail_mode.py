@@ -17,43 +17,13 @@ import json
 import time
 import hashlib
 import logging
-import tempfile
-import os
-import base64
-import socket
 from enum import Enum
 from typing import Dict, Optional, Tuple, Any
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from pathlib import Path
-
-# Optional encryption support
-try:
-    from cryptography.fernet import Fernet
-    ENCRYPTION_AVAILABLE = True
-except ImportError:
-    ENCRYPTION_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
-
-def _get_cache_path() -> str:
-    """Get secure cache file path in system temp directory."""
-    cache_dir = os.path.join(tempfile.gettempdir(), '.runtime_fence')
-    os.makedirs(cache_dir, mode=0o700, exist_ok=True)
-    return os.path.join(cache_dir, 'policy_cache.json')
-
-
-def _get_cache_key() -> bytes:
-    """Derive a machine-specific encryption key for cache."""
-    try:
-        # Use machine-specific identifiers for the key
-        machine_id = f"{socket.gethostname()}:{os.getlogin()}"
-    except (OSError, AttributeError):
-        # Fallback if os.getlogin() fails (e.g., in some container environments)
-        machine_id = f"{socket.gethostname()}:runtime_fence"
-    key_hash = hashlib.sha256(machine_id.encode()).digest()
-    return base64.urlsafe_b64encode(key_hash)
 
 # =============================================================================
 # FAIL MODE CONFIGURATION
@@ -89,7 +59,6 @@ class FailModeConfig:
         mode: The fail mode to use (CLOSED/CACHED/OPEN)
         api_timeout_ms: Timeout for validation API calls (milliseconds)
         cache_ttl_seconds: How long to cache policy decisions
-        cache_file_path: Where to persist cache (for restart resilience)
         max_cache_entries: Maximum entries in policy cache
         alert_on_fail: Whether to trigger alerts on fail-mode activation
         log_level: Logging level for fail-mode events
@@ -97,7 +66,6 @@ class FailModeConfig:
     mode: FailMode = FailMode.CLOSED
     api_timeout_ms: int = 100
     cache_ttl_seconds: int = 60
-    cache_file_path: str = field(default_factory=_get_cache_path)
     max_cache_entries: int = 10000
     alert_on_fail: bool = True
     log_level: str = "WARNING"
@@ -151,10 +119,12 @@ class PolicyCache:
     
     Provides:
     - In-memory caching for fast lookups
-    - Disk persistence for restart resilience
     - TTL-based expiration
     - Integrity verification
     - Automatic cleanup of expired entries
+
+    It stays in memory. Anyone who can write a cache file could approve
+    actions with it while the API is down.
     """
     
     def __init__(self, config: FailModeConfig):
@@ -162,7 +132,6 @@ class PolicyCache:
         self._cache: Dict[str, CachedPolicy] = {}
         self._hits = 0
         self._misses = 0
-        self._load_from_disk()
     
     def get(self, action: str, target: str) -> Optional[CachedPolicy]:
         """
@@ -233,10 +202,6 @@ class PolicyCache:
         # Enforce max entries
         if len(self._cache) > self.config.max_cache_entries:
             self._cleanup_oldest()
-        
-        # Persist to disk periodically
-        if len(self._cache) % 100 == 0:
-            self._save_to_disk()
     
     def invalidate(self, action: str = None, target: str = None):
         """
@@ -302,80 +267,6 @@ class PolicyCache:
             del self._cache[key]
         
         logger.debug(f"Cleaned up {remove_count} oldest cache entries")
-    
-    def _load_from_disk(self):
-        """Load cache from disk for restart resilience"""
-        try:
-            cache_path = Path(self.config.cache_file_path)
-            if cache_path.exists():
-                with open(cache_path, 'rb') as f:
-                    file_content = f.read()
-                
-                # Try decryption if available
-                if ENCRYPTION_AVAILABLE:
-                    try:
-                        fernet = Fernet(_get_cache_key())
-                        file_content = fernet.decrypt(file_content)
-                    except Exception:
-                        # Fall back to plaintext if decryption fails
-                        logger.warning(
-                            "Cache decryption failed, trying plaintext"
-                        )
-                else:
-                    logger.warning(
-                        "Loading cache as plaintext (cryptography not available)"
-                    )
-                
-                data = json.loads(file_content.decode('utf-8'))
-                
-                for entry in data:
-                    policy = CachedPolicy(**entry)
-                    if not policy.is_expired() and policy.verify_integrity():
-                        cache_key = self._make_key(policy.action, policy.target)
-                        self._cache[cache_key] = policy
-                
-                logger.info(f"Loaded {len(self._cache)} policies from disk cache")
-        except Exception as e:
-            logger.warning(f"Could not load disk cache: {e}")
-    
-    def _save_to_disk(self):
-        """Persist cache to disk"""
-        try:
-            cache_path = Path(self.config.cache_file_path)
-            
-            # Only save non-expired entries
-            entries = []
-            for policy in self._cache.values():
-                if not policy.is_expired():
-                    entries.append({
-                        "action": policy.action,
-                        "target": policy.target,
-                        "allowed": policy.allowed,
-                        "risk_score": policy.risk_score,
-                        "cached_at": policy.cached_at,
-                        "expires_at": policy.expires_at,
-                        "policy_hash": policy.policy_hash,
-                        "metadata": policy.metadata
-                    })
-            
-            json_data = json.dumps(entries).encode('utf-8')
-            
-            # Encrypt if available
-            if ENCRYPTION_AVAILABLE:
-                fernet = Fernet(_get_cache_key())
-                file_content = fernet.encrypt(json_data)
-            else:
-                file_content = json_data
-                logger.warning(
-                    "Saving cache as plaintext (cryptography not available)"
-                )
-            
-            with open(cache_path, 'wb') as f:
-                f.write(file_content)
-            
-            logger.debug(f"Saved {len(entries)} policies to disk cache")
-        except Exception as e:
-            logger.warning(f"Could not save disk cache: {e}")
 
 
 # =============================================================================

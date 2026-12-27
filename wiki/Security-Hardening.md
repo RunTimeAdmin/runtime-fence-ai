@@ -35,7 +35,7 @@ The fence never starts these for you.
 | `network_kill.py` | Cuts the network through iptables, pf or the Windows firewall. Needs root or administrator rights. |
 | `bypass_protection.py` | Compares the package's files with frozen hashes (`verify_self()`) and watches for changes |
 | `task_adherence.py` | Compares recent actions with the original task |
-| `governance_separation.py` | Sends policy changes to a vote while kills stay instant |
+| `governance_separation.py` | Sends policy changes to a vote. Its `kill()`, `pause()` and `block()` only write a log entry and don't stop anything. |
 | `realistic_honeypot.py` | A fake environment that records what an agent tries |
 
 ## Limits
