@@ -86,6 +86,54 @@ How it behaves:
 
 The question is asked inside the agent's own process. Code running there can replace the approver, the same as it can switch off the fence.
 
+## Claude Code
+
+`fence hook` is a [PreToolUse hook](https://code.claude.com/docs/en/hooks#pretooluse). Claude Code starts it before each tool call, and it checks the call against a policy file. Install it with `pip install "runtime-fence[policy]"`, then add this to `~/.claude/settings.json`, or to `.claude/settings.json` in one project:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "fence",
+            "args": ["hook", "--policy", "/home/me/claude-policy.yaml"],
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Use the full path to your policy. If `fence` lives in a virtual environment, give the full path to that as well. Start a new session and ask Claude to read a file you blocked, to see it refuse.
+
+Keep `"onFailure": "block"`. Without it, Claude Code runs the call when the hook is missing, crashes or takes too long. It needs Claude Code 2.1.295 or later.
+
+The action is Claude Code's name for the tool: `Bash`, `PowerShell`, `Read`, `Write`, `Edit`, `WebFetch`, or `mcp__server__tool` for an MCP tool. Block lists and `ask_actions` ignore letter case, but `allowed_actions` needs the exact name. The target is the command, file path, search folder, search query or web address, and paths are made absolute first. For a tool the hook doesn't know, every value in the call is a target. Rules for one agent go under `claude-code`.
+
+What you get back:
+
+- **Refused**: the call doesn't run, and Claude is told why.
+- **In `ask_actions`**: Claude Code asks you. In a `-p` run with nobody to ask, the call is refused. Claude Code never asks about `SubagentHandback`, the tool a subagent reports with.
+- **Allowed**: the hook says nothing, so Claude Code's own permission rules still decide.
+- **Something went wrong**: refused. That covers a missing, broken or empty policy and input the hook can't read.
+
+What it doesn't do:
+
+- It reads the text of a command and doesn't run it. `cat .e*v` or a small script gets past a block on `.env`. Use Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) for a real boundary.
+- A search is checked by its folder and file pattern, not by what it finds. `Grep` over a whole project can show lines from a `.pem` file you blocked. Add a [`Read` deny rule](https://code.claude.com/docs/en/permissions#read-and-edit) in Claude Code for those files too. It tries to apply those to searches.
+- Links aren't followed, so a link with another name reaches a blocked file.
+- It refuses calls that name the policy file or a path with `.claude/settings` in it, except to read them. `cd .claude && rm settings.json` gets past that, so keep the policy somewhere Claude's user can't write if you need to be sure. It also means a harmless command that mentions one of those names is refused.
+- Files you mention with `@` in a prompt are added without a tool call, so no hook sees them.
+- Each call is a new process. Rate limits, spending limits, cooldowns and the kill switch don't carry over from one call to the next. The injection patterns, behavior checks and action sandbox are off, because they refuse too many ordinary commands or need that history.
+- It adds about half a second to each tool call on the Windows PC we measured, most of it Python starting.
+
 ## Environment Variables
 
 The fence reads one variable. `FENCE_POLICY_PATH` names the policy file to load when `policy_path` isn't set. Without either, the fence loads `fence_policy.yaml` from the current folder, or `~/.runtime_fence/policy.yaml`, if one exists. The alert helpers and the LLM judge read their own, listed below.

@@ -10,7 +10,6 @@ import logging
 import inspect
 import math
 import threading
-import requests
 from typing import Any, Callable, Dict, Optional, Sequence, Union
 from functools import wraps
 from dataclasses import dataclass, field
@@ -1105,6 +1104,8 @@ class RuntimeFence:
 
     def _call_api(self, action: str, target: str, amount: float, context: Dict) -> Dict:
         """Call the Runtime Fence API for validation."""
+        import requests  # slow to load, and `fence hook` starts often
+
         response = requests.post(
             f"{self.config.api_url}/api/runtime/assess",
             headers=self._api_headers(),
@@ -1129,6 +1130,7 @@ class RuntimeFence:
 
         # Notify API
         try:
+            import requests
             response = requests.post(
                 f"{self.config.api_url}/api/runtime/kill",
                 headers=self._api_headers(),
