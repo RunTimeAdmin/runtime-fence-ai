@@ -140,7 +140,7 @@ Tests: 5/5 passed
 ```
 
 
-STEP 5: Optional - Start Dashboard (1 minute)
+STEP 5: Optional - Start Dashboard
 ----------------------------------------------
 
 For visual monitoring:
@@ -159,12 +159,8 @@ npm run dev
 
 Visit: http://localhost:3000
 
-Features:
-- Real-time action monitoring
-- Big red KILL button
-- Risk score graphs
-- Audit log viewer
-- Multi-agent management
+It needs the API in services/api, which `npm run dev` also starts. There you can
+register agents and kill them.
 
 
 COMMON INTEGRATIONS
@@ -220,6 +216,7 @@ COMMON USE CASES
 1. Prevent Database Deletion:
 ```python
 fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
     blocked_actions=["delete", "drop_table", "truncate"],
     blocked_targets=["users", "orders", "payments"]
 ))
@@ -228,6 +225,7 @@ fence = RuntimeFence(FenceConfig(
 2. Control API Spending:
 ```python
 fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
     spending_limit=50.0  # Max $50
 ))
 
@@ -238,6 +236,7 @@ result = fence.validate("api_call", "openai", amount=0.50)
 3. Protect Secrets:
 ```python
 fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
     blocked_targets=[".env", "secrets", "api_keys", "credentials"]
 ))
 
@@ -270,8 +269,9 @@ pip install runtime-fence
 Issue: Fence not blocking actions
 Solution: Check risk_threshold setting:
 ```python
-from runtime_fence import RiskLevel
+from runtime_fence import RuntimeFence, FenceConfig, RiskLevel
 fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
     risk_threshold=RiskLevel.MEDIUM  # Lower = stricter
 ))
 ```
@@ -279,13 +279,14 @@ fence = RuntimeFence(FenceConfig(
 Issue: Need to reset after kill
 Solution:
 ```python
-fence.reset()  # Clears kill switch
+fence.reset(reason="checked the log")  # The reason is required
 ```
 
 Issue: Want offline mode (no API calls)
 Solution:
 ```python
 fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
     offline_mode=True  # Local validation only
 ))
 ```
@@ -294,17 +295,15 @@ fence = RuntimeFence(FenceConfig(
 NEXT STEPS
 ==========
 
-1. Read the full docs: https://github.com/RunTimeAdmin/runtime-fence-ai/wiki
-2. Join Discord: [link]
-3. See examples: https://github.com/RunTimeAdmin/runtime-fence-ai/tree/main/examples
-4. Star on GitHub: https://github.com/RunTimeAdmin/runtime-fence-ai
+1. Read the full docs: https://github.com/RunTimeAdmin/runtime-fence-ai/tree/main/wiki
+2. See examples: https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/packages/python/examples_all_agents.py
+3. Star on GitHub: https://github.com/RunTimeAdmin/runtime-fence-ai
 
 
 GETTING HELP
 ============
 
 - GitHub Issues: https://github.com/RunTimeAdmin/runtime-fence-ai/issues
-- Discord: [link]
 - Email: help@protocol14019.com
 - Twitter: @protocol14019
 

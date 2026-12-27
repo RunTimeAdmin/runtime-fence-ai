@@ -69,5 +69,5 @@ pip uninstall runtime-fence
 
 ## Next Steps
 
-- [Quick Start](Quick-Start)
-- [Configuration](Configuration)
+- [Quick Start](Quick-Start.md)
+- [Configuration](Configuration.md)

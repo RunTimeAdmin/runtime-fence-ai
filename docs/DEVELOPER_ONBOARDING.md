@@ -486,7 +486,7 @@ pytest --cov=runtime_fence --cov-report=html tests/
 ### Community Resources
 
 - **GitHub Discussions**: Ask questions, share ideas
-- **Wiki**: https://github.com/RunTimeAdmin/runtime-fence-ai/wiki
+- **Wiki**: [wiki folder](../wiki/Home.md)
 - **Twitter**: @DeFiAuditCCIE
 
 ### Contact

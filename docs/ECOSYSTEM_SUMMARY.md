@@ -27,7 +27,7 @@ This document provides a comprehensive overview of the Runtime Fence ecosystem d
 │              Runtime Fence Engine (Completed)                │
 │  • Python & TypeScript SDKs                                 │
 │  • Risk Scoring (0-100)                                     │
-│  • Kill Switch (<100ms)                                     │
+│  • Kill Switch                                              │
 │  • MIT Licensed, Open Source                               │
 └─────────────────────────────────────────────────────────────┘
 ```

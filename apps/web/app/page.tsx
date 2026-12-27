@@ -73,13 +73,13 @@ export default function Home() {
                   <div className="w-6 h-6 bg-green-500/20 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                     <svg className="w-3.5 h-3.5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                   </div>
-                  <span className="text-gray-300">Optional SPIFFE identity</span>
+                  <span className="text-gray-300">Block lists, spending limits and working hours</span>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 bg-green-500/20 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                     <svg className="w-3.5 h-3.5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
                   </div>
-                  <span className="text-gray-300">Sub-100ms emergency termination</span>
+                  <span className="text-gray-300">A kill switch that refuses every later action</span>
                 </div>
               </div>
             </div>
@@ -117,11 +117,11 @@ export default function Home() {
           </div>
           <div className="grid md:grid-cols-3 gap-6">
             {[
-              { icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z", title: "Runtime Fence", desc: "Monitor every action in real-time with configurable boundaries and instant alerts" },
-              { icon: "M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636", title: "Instant Kill Switch", desc: "One-click termination with SIGTERM → SIGKILL escalation for rogue agents" },
-              { icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2", title: "Audit Logging", desc: "Complete audit trail with cryptographic verification for compliance" },
-              { icon: "M13 10V3L4 14h7v7l9-11h-7z", title: "Sub-Second Response", desc: "Kill signals processed in under 100ms when safety matters most" },
-              { icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", title: "SPIFFE Identity", desc: "Cryptographic workload identity with automatic certificate rotation" },
+              { icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z", title: "Runtime Fence", desc: "Checks each action against your block lists and limits before it runs" },
+              { icon: "M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636", title: "Kill Switch", desc: "Kill an agent in code or from the dashboard, and the fence refuses everything it tries next" },
+              { icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2", title: "Action Log", desc: "Every check, with its risk score and the reasons it was blocked" },
+              { icon: "M13 10V3L4 14h7v7l9-11h-7z", title: "Local Checks", desc: "Runs inside your Python process, with no model call and no server needed" },
+              { icon: "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z", title: "Policy Files", desc: "Keep the rules in a YAML file, with separate limits for each agent" },
             ].map((f, i) => (
               <div key={i} className="bg-white/[0.02] border border-white/5 rounded-2xl p-6 hover:border-red-500/30 transition">
                 <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center mb-4">

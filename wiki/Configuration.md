@@ -1,66 +1,63 @@
 # Configuration
 
-Configure Runtime Fence to match your security requirements.
-
 ## FenceConfig Options
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `agent_id` | string | required | Unique identifier for this agent |
-| `offline_mode` | bool | False | Skip API calls, local validation only |
-| `blocked_actions` | list | [] | Actions to always block |
-| `blocked_targets` | list | [] | Targets to always block |
-| `spending_limit` | float | None | Max spending allowed |
-| `risk_threshold` | str | "medium" | Acceptable risk level: low/medium/high |
-| `auto_kill_on_critical` | bool | True | Auto-kill on critical risk |
-| `preset` | str | None | Use a preset configuration |
+| Option | Default | What it does |
+|--------|---------|--------------|
+| `agent_id` | required | Name of this agent |
+| `blocked_actions` | `[]` | Actions to refuse. The name has to match exactly. |
+| `blocked_targets` | `[]` | Targets to refuse: plain text, globs (`*.pem`) or regexes (`re:^db-\d+$`) |
+| `spending_limit` | `1000.0` | Most this fence may spend in total |
+| `risk_threshold` | `RiskLevel.HIGH` | See [Risk Thresholds](#risk-thresholds) |
+| `auto_kill_on_critical` | `True` | Trip the kill switch at a score of 90 |
+| `preset` | `""` | One of the [presets](Agent-Presets.md) |
+| `policy_path` | `""` | A YAML policy file. Replaces the preset. |
+| `active_hours`, `active_days`, `timezone` | always, UTC | When the agent may act, such as `[9, 17]` and `["mon", "tue"]` |
+| `cooldown_seconds` | `0.0` | Shortest time between two actions |
+| `log_all_actions` | `True` | Keep the last 10,000 results in `fence.action_log` |
+| `reset_token` | `""` | If set, `reset()` needs it as `auth_token` |
+| `api_url`, `api_key` | local, none | Ask an API you run as well. Setting either one turns this on. |
+| `offline_mode` | on without an API | Set `True` to never call the API |
+| `fail_mode` | `"closed"` | `"closed"`, `"cached"` or `"open"`, for when the API doesn't answer |
+
+The module switches (`enable_behavioral`, `enable_prompt_guard` and so on) are in [Security Hardening](Security-Hardening.md).
 
 ## Example Configuration
 
 ```python
-from runtime_fence import RuntimeFence, FenceConfig
+from runtime_fence import RuntimeFence, FenceConfig, RiskLevel
 
 config = FenceConfig(
-    agent_id="production-agent",
-    offline_mode=False,
+    agent_id="billing-agent",
     blocked_actions=["delete", "exec", "sudo", "drop_table"],
     blocked_targets=[".env", "production", "wallet", "credentials"],
     spending_limit=100.0,
-    risk_threshold="medium",
-    auto_kill_on_critical=True
+    risk_threshold=RiskLevel.MEDIUM,
 )
 
 fence = RuntimeFence(config)
 ```
 
+## Risk Thresholds
+
+An action is refused when its score reaches the threshold.
+
+| `risk_threshold` | Refuses from |
+|------------------|--------------|
+| `RiskLevel.LOW` | 25 |
+| `RiskLevel.MEDIUM` | 50 |
+| `RiskLevel.HIGH` | 70 |
+| `RiskLevel.CRITICAL` | 70, the same as `HIGH` |
+
+Block lists and spending limits apply whatever the score.
+
 ## Environment Variables
 
-### API Connection
-```bash
-RUNTIME_FENCE_API_URL=http://localhost:3001
-RUNTIME_FENCE_API_KEY=ks_your_api_key
-```
+The fence reads one variable. `FENCE_POLICY_PATH` names the policy file to load when `policy_path` isn't set. Without either, the fence loads `fence_policy.yaml` from the current folder, or `~/.runtime_fence/policy.yaml`, if one exists. The alert helpers and the LLM judge read their own, listed below.
 
-### Email Alerts
-```bash
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your_email@gmail.com
-SMTP_PASSWORD=your_app_password
-ALERT_TO_EMAILS=admin@company.com,security@company.com
-```
+## JSON Settings
 
-### SMS Alerts (Twilio)
-```bash
-TWILIO_SID=your_account_sid
-TWILIO_TOKEN=your_auth_token
-TWILIO_FROM=+1234567890
-ALERT_SMS_NUMBERS=+1234567890,+0987654321
-```
-
-## Settings File
-
-You can also use a JSON config file:
+There is no settings file to load, but you can fill in `FenceConfig` from your own JSON:
 
 ```json
 {
@@ -68,90 +65,84 @@ You can also use a JSON config file:
   "blocked_actions": ["delete", "exec"],
   "blocked_targets": [".env", "production"],
   "spending_limit": 100,
-  "risk_threshold": "medium",
-  "auto_kill_on_critical": true
+  "risk_threshold": "medium"
 }
 ```
 
-Load it:
 ```python
 import json
-from runtime_fence import RuntimeFence, FenceConfig
+from runtime_fence import RuntimeFence, FenceConfig, RiskLevel
 
 with open("fence_config.json") as f:
     data = json.load(f)
 
-config = FenceConfig(**data)
-fence = RuntimeFence(config)
+data["risk_threshold"] = RiskLevel(data["risk_threshold"])
+fence = RuntimeFence(FenceConfig(**data))
 ```
 
-## Risk Thresholds
-
-| Level | Score Range | Behavior |
-|-------|-------------|----------|
-| `low` | 0-33 | Allow only low-risk actions |
-| `medium` | 0-66 | Allow low and medium-risk actions |
-| `high` | 0-100 | Allow all except critical |
-
-Actions exceeding the threshold are blocked.
-
-## Safe Resume Modes
-
-After a kill switch activation, you can resume with different modes:
-
-```python
-from safe_resume import SafeResume, ResumeMode
-
-# Immediate resume (not recommended)
-SafeResume.resume("agent-1", ResumeMode.IMMEDIATE)
-
-# Cooldown period (wait 5 minutes)
-SafeResume.resume("agent-1", ResumeMode.COOLDOWN, cooldown_seconds=300)
-
-# Require approval
-SafeResume.request_approval("agent-1", approver_email="admin@company.com")
-
-# Gradual resume (start at 10% capacity)
-SafeResume.resume("agent-1", ResumeMode.GRADUAL, start_capacity=0.1)
-```
-
-## Alerts Configuration
-
-```python
-from alerts import AlertManager
-
-alerts = AlertManager(
-    smtp_host="smtp.gmail.com",
-    smtp_port=587,
-    smtp_user="alerts@company.com",
-    smtp_password="app_password",
-    to_emails=["admin@company.com"],
-    twilio_sid="AC...",
-    twilio_token="...",
-    twilio_from="+1234567890",
-    sms_numbers=["+1987654321"]
-)
-
-# Send alert
-alerts.send_alert(
-    title="Kill Switch Activated",
-    message="Agent xyz was killed due to suspicious activity",
-    severity="high"
-)
-```
+A policy file does more, including limits for each agent. Start from [`fence_policy.example.yaml`](../packages/python/fence_policy.example.yaml).
 
 ## Logging
 
-Audit logs are stored in `~/.fence/audit/`:
+Results are kept in memory, in `fence.action_log`. Nothing is written to disk. To save them, send Python's `runtime_fence` logger to a file:
 
-```
-~/.fence/audit/
-├── 2026-02-01.jsonl
-├── 2026-02-02.jsonl
-└── ...
+```python
+import logging
+
+handler = logging.FileHandler("fence.log")
+handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+logger = logging.getLogger("runtime_fence")
+logger.addHandler(handler)
+logger.setLevel(logging.INFO)
 ```
 
-Each line is a JSON object:
-```json
-{"timestamp":1234567890,"agentId":"xyz","action":"delete","target":"file","result":"blocked","riskScore":85}
+## Alerts
+
+`alerts.py` sends email, and SMS through Twilio. The fence doesn't call it, so you do:
+
+```python
+from alerts import AlertConfig, AlertManager
+
+alerts = AlertManager(AlertConfig(to_emails=["admin@example.com"]))
+
+result = fence.validate("delete", "users")
+if not result.allowed:
+    alerts.alert_blocked_action(
+        "my-agent", result.action, result.target, result.risk_score, result.reasons
+    )
+```
+
+It takes the mail and SMS settings from these variables:
+
+```bash
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=you@example.com
+SMTP_PASSWORD=your_app_password
+ALERT_TO_EMAILS=admin@example.com,security@example.com
+TWILIO_SID=your_account_sid
+TWILIO_TOKEN=your_auth_token
+TWILIO_FROM=+15555550100
+ALERT_SMS_NUMBERS=+15555550101
+```
+
+SMS also needs `sms_enabled=True` in `AlertConfig` and `pip install "runtime-fence[alerts]"`.
+
+The LLM judge reads `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
+
+## Resuming After a Kill
+
+`fence.reset(reason="...")` resumes at once. For a waiting period or an approval step, `safe_resume.py` keeps track of who may resume and when. It isn't connected to the fence, so you call `reset()` when it agrees:
+
+```python
+from safe_resume import ResumeManager, ResumeMode, ResumePolicy
+
+manager = ResumeManager(ResumePolicy(mode=ResumeMode.COOLDOWN, cooldown_seconds=300))
+
+fence.kill("odd behavior")
+manager.record_kill("my-agent", "odd behavior")
+
+answer = manager.request_resume("my-agent", user_id="alice", reason="checked the log")
+if answer["status"] == "resumed":  # "blocked" until the 5 minutes are up
+    fence.reset(reason="checked the log")
 ```

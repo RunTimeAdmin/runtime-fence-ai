@@ -1,135 +1,51 @@
 # Security Hardening
 
-This page documents security improvements identified from network security (CCIE-level) analysis.
+Which protections run on every check, and which ones only work if you call them yourself. All of them are in `packages/python/runtime_fence/`.
 
-## Status: 100% COMPLETE ✅
+## On by default
 
-**Total: 7,693 lines of Python security code across 10 modules**
+`validate()` runs these each time:
 
-## TL;DR
+| Module | What it does |
+|--------|--------------|
+| `core.py` | Block lists, spending limits, risk score, and a limit of 100 checks a second |
+| `prompt_guard.py` | Looks for prompt injection and hidden code in the action and target |
+| `action_sandbox.py` | Checks paths, URLs and commands without running them |
+| `behavioral_thresholds.py` | Counts actions, for example 100 `file_read` a minute, and different targets |
+| `sliding_window.py` | Adds up activity over 1, 6 and 24 hours |
+| `fail_mode.py` | Decides what happens when the API doesn't answer. Only matters if you use the API. |
 
-Runtime Fence implements a Policy Enforcement Point (PEP) for AI. All identified gaps have been addressed.
+## On when you configure them
 
-## Security Modules Summary
+| Module | How |
+|--------|-----|
+| `policy_loader.py` | `policy_path` or `FENCE_POLICY_PATH` |
+| `rule_packs.py` | `preset` |
+| `time_controls.py` | `active_hours`, `active_days`, `cooldown_seconds` |
+| `intent_analyzer.py` | `enable_intent_analysis=True`, and pass the code as `context={"code": ...}`. The fence uses its local rules only, no LLM. |
+| `llm_judge.py` | `enable_llm_judge=True` and an Anthropic or OpenAI key. Asks a model about text the prompt guard is unsure of. |
 
-| Module | Lines | Description | Status |
-|--------|-------|-------------|--------|
-| fail_mode.py | 643 | CLOSED/CACHED/OPEN fail strategies | ✅ |
-| hard_kill.py | 712 | SIGTERM → SIGKILL escalation | ✅ |
-| behavioral_thresholds.py | 838 | Rate limiting & exfiltration detection | ✅ |
-| network_kill.py | 889 | OS-level firewall containment | ✅ |
-| bypass_protection.py | 832 | Package integrity & tamper detection | ✅ |
-| intent_analyzer.py | 691 | Shadow LLM intent analysis | ✅ |
-| task_adherence.py | 660 | Agentic drift detection | ✅ |
-| governance_separation.py | 147 | LOCAL vs GOVERNED actions | ✅ |
-| sliding_window.py | 335 | 1h/6h/24h cumulative thresholds | ✅ |
-| realistic_honeypot.py | 402 | Forensic sandbox with jitter | ✅ |
+## Only if you call them
 
-## Issue 1: Bypass Risk ✅ SOLVED
+The fence never starts these for you.
 
-**Problem:** If agent can `pip install` or modify the fence package, kill switch is useless.
+| Module | What it does |
+|--------|--------------|
+| `hard_kill.py` | Ends a process: SIGTERM, two seconds, then SIGKILL. Mac and Linux only for now. Read [this](../docs/Troubleshooting-FAQ.md#the-agent-keeps-running-after-a-kill) first. |
+| `network_kill.py` | Cuts the network through iptables, pf or the Windows firewall. Needs root or administrator rights. |
+| `bypass_protection.py` | Compares the package's files with frozen hashes (`verify_self()`) and watches for changes |
+| `task_adherence.py` | Compares recent actions with the original task |
+| `governance_separation.py` | Sends policy changes to a vote while kills stay instant |
+| `realistic_honeypot.py` | A fake environment that records what an agent tries |
 
-**Solution:** `bypass_protection.py` (832 lines)
-- SHA-256 hash verification on startup
-- Runtime tamper detection
-- Read-only installation enforcement
-- Container isolation support
+## Limits
 
-## Issue 2: Fail-Mode Strategy ✅ SOLVED
-
-**Problem:** What happens when validation API is slow/down?
-
-**Solution:** `fail_mode.py` (643 lines)
-```
-FAIL_CLOSED (default) - Block everything on error
-FAIL_CACHED - Use last known policy
-FAIL_OPEN - NEVER use in production
-```
-
-## Issue 3: Intent vs Keywords ✅ SOLVED
-
-**Problem:** `rm` is blocked, but `os.system(chr(114)+chr(109))` bypasses it.
-
-**Solution:** `intent_analyzer.py` (691 lines)
-- Shadow LLM (gpt-4o-mini) analyzes code intent
-- Pattern pre-filter for common obfuscation
-- +50-200ms latency, ~$0.001/check
-- Much higher accuracy than keyword matching
-
-## Issue 4: Network-Level Kill ✅ SOLVED
-
-**Problem:** `fence.kill()` is app-level. Malicious agent ignores soft signals.
-
-**Solution:** `network_kill.py` (889 lines)
-- Linux: iptables rule to drop agent traffic
-- macOS: pf firewall
-- Windows: netsh firewall rule
-- Cloud: Security group revocation
-
-## Issue 5: Statefulness ✅ SOLVED
-
-**Problem:** Can't detect 10,000 file reads in 1 minute (exfiltration).
-
-**Solution:** `behavioral_thresholds.py` (838 lines) + `sliding_window.py` (335 lines)
-```
-file_read: 100/minute
-network_request: 50/minute
-shell_exec: 10/5 minutes
-```
-
-Sliding windows track cumulative totals across 1h/6h/24h periods for "low and slow" attack detection.
-
-## Issue 6: Hard Kill ✅ SOLVED
-
-**Problem:** Hung process ignores SIGTERM.
-
-**Solution:** `hard_kill.py` (712 lines)
-1. SIGTERM (soft)
-2. Wait 2 seconds
-3. SIGKILL (-9, hard)
-4. Verify death
-
-## Issue 7: Agentic Drift ✅ SOLVED (NEW)
-
-**Problem:** Agent starts doing task A but drifts to task B over time.
-
-**Solution:** `task_adherence.py` (660 lines)
-- Cosine similarity between original task and recent actions
-- Drift severity levels: NONE (≥85%), MINOR (70-85%), MODERATE (50-70%), MAJOR (30-50%), CRITICAL (<30%)
-- Auto-escalation to kill on CRITICAL drift
-
-## Issue 8: Governance Latency ✅ SOLVED (NEW)
-
-**Problem:** Token voting takes hours, but kill needs milliseconds.
-
-**Solution:** `governance_separation.py` (147 lines)
-- LOCAL actions (kill, pause, resume) = INSTANT, no voting
-- GOVERNED actions (policy changes) = require quorum
-- Clear separation prevents governance delay from blocking safety
-
-## Issue 9: Honeypot Realism ✅ SOLVED (NEW)
-
-**Problem:** Sophisticated agents detect honeypots by instant responses.
-
-**Solution:** `realistic_honeypot.py` (402 lines)
-- Response jitter: 50-200ms random delay
-- Synthetic errors: 2% failure rate
-- DNS tunneling detection
-- Forensic logging of all interactions
-
-## Enterprise Compliance
-
-For regulated industries:
-- ✅ Audit logs with block reasons
-- ✅ Non-bypassable fence (integrity checks)
-- ✅ Fail-closed behavior
-- ✅ OS-level network isolation
-- ✅ Behavioral exfiltration detection
-- ✅ Agentic drift monitoring
-- ✅ Governance/safety separation
+- The fence runs in your agent's Python process. Code the agent runs in that process can switch it off, and the hash check can't prevent that. Use a container or a separate user account for an agent that writes and runs code.
+- Counters, spending totals, the action log and the killed state are in memory. They start over with the process.
+- No outside firm has audited the code.
 
 ## Related Pages
 
-- [[Architecture]]
-- [[SPIFFE-Integration]]
-- [[Enterprise-Edition]]
+- [Architecture](Architecture.md)
+- [Configuration](Configuration.md)
+- [SPIFFE Integration](SPIFFE-Integration.md)

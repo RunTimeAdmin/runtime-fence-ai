@@ -56,10 +56,10 @@ fence.kill("Testing kill switch")
 # All actions are now blocked
 result = fence.validate("read", "anything")
 print(result.allowed)  # False
-print(result.reasons)  # ['Kill switch is active: Testing kill switch']
+print(result.reasons)  # ['Agent has been killed - all actions blocked']
 
-# Resume
-fence.resume()
+# Resume (the reason is required)
+fence.reset(reason="done testing")
 ```
 
 ## 6. Run a Quick Test
@@ -83,6 +83,6 @@ Tests: 5/5 passed
 
 ## Next Steps
 
-- [Configuration](Configuration) - Customize your fence
-- [Agent Presets](Agent-Presets) - Pre-built configurations
-- [API Reference](API-Reference) - REST API documentation
+- [Configuration](Configuration.md) - Customize your fence
+- [Agent Presets](Agent-Presets.md) - Pre-built configurations
+- [API Reference](API-Reference.md) - REST API documentation

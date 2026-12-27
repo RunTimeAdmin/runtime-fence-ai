@@ -1,61 +1,31 @@
 # SPIFFE Integration
 
-The Runtime Fence uses SPIFFE (Secure Production Identity Framework For Everyone) patterns to provide cryptographic identity for AI agents.
+This is experimental and does very little today. With `spiffe_enabled=True`, the fence connects to a SPIRE agent when it starts, fetches its identity once and logs it. Nothing else uses that identity: `validate()` doesn't check it, a kill doesn't revoke it, and it isn't refreshed.
 
-## Why SPIFFE?
+Kills go through the fence itself or the API. See the [API Reference](../docs/API-Reference.md).
 
-| Traditional (API Keys) | Runtime Fence (SPIFFE) |
-|------------------------|----------------------|
-| Shared secrets | Unique identity per agent |
-| 24-hour revocation | <30 second kill |
-| "Some agent accessed X" | "Agent-7 accessed X at Y" |
-| Manual rotation | Auto-rotating (5 min) |
+## Turning it on
 
-## Architecture
+You need a running SPIRE agent that has an entry for your process.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    RUNTIME FENCE STACK                      │
-├─────────────────────────────────────────────────────────────┤
-│  Layer 2: IDENTITY (SPIFFE)                                 │
-│  • Each agent: unique cryptographic identity                │
-│  • Auto-rotating credentials (no static keys)               │
-│  • Instant revocation = instant kill                        │
-│  • Immutable audit trail with SPIFFE IDs                    │
-├─────────────────────────────────────────────────────────────┤
-│  Layer 1: SAFETY (Runtime Fence)                            │
-│  • Monitor agent actions in real-time                       │
-│  • Circuit breaker auto-kill on anomalies                   │
-│  • Rate limiting and boundary enforcement                   │
-│  • Safe resume after kill                                   │
-└─────────────────────────────────────────────────────────────┘
+```bash
+pip install "runtime-fence[spiffe]"
 ```
 
-## SPIFFE ID Format
-
+```python
+fence = RuntimeFence(FenceConfig(
+    agent_id="my-agent",
+    spiffe_enabled=True,
+    spiffe_workload_api="unix:///tmp/spire-agent/public/api.sock",
+    spiffe_trust_domain="runtime-fence.local",
+))
 ```
-spiffe://killswitch.ai/{agent-type}/{agent-id}
 
-Examples:
-spiffe://killswitch.ai/agent/7b3a5f2e-1234-5678-9abc-def012345678
-spiffe://killswitch.ai/admin/panel-controller
-```
+If the package or the SPIRE agent is missing, the fence logs it and carries on without an identity.
 
-## Where it lives
-
-The code is in `packages/python/runtime_fence/spiffe.py`. It is off by default. Turn it on in `FenceConfig` with `spiffe_enabled=True`, `spiffe_workload_api` and `spiffe_trust_domain`.
-
-## Competitive Advantage
-
-| Feature | Runtime Fence | OpenAI | AWS | 1Password |
-|---------|-------------|--------|-----|-----------|
-| Identity | Unique SPIFFE ID | Shared API key | IAM role | Vault |
-| Kill Speed | <30 seconds | 24+ hours | Manual | Hours |
-| Audit | Hash-chained | Basic logs | CloudTrail | Vault logs |
-| Auto-Kill | Circuit breaker | None | None | None |
+The code is in `packages/python/runtime_fence/spiffe.py`. `SpiffeIdentityManager` can also check another agent's ID against your trust domain, if you call it yourself.
 
 ## Related Pages
 
-- [[Home]]
-- [[API-Reference]]
-- [[Enterprise-Edition]]
+- [Home](Home.md)
+- [Security Hardening](Security-Hardening.md)

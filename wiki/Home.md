@@ -1,62 +1,40 @@
 # Runtime Fence Wiki
 
-Welcome to the Runtime Fence documentation - the emergency kill switch for AI agents.
-
-## 🆕 Latest: Security Hardening 100% Complete
-
-**10 security modules | 7,693 lines of protection code**
-
-See [Security Hardening](Security-Hardening) for full details.
+Runtime Fence checks each action your AI agent is about to take, and has a kill switch. It's beta software.
 
 ## Quick Links
 
 ### Getting Started
-- [Installation Guide](Installation)
-- [Quick Start](Quick-Start)
-- [API Reference](API-Reference)
-- [Configuration](Configuration)
+- [Installation Guide](Installation.md)
+- [Quick Start](Quick-Start.md)
+- [Configuration](Configuration.md)
+- [Troubleshooting and FAQ](../docs/Troubleshooting-FAQ.md)
 
 ### Core Documentation
-- [Architecture](Architecture)
-- [SPIFFE Integration](SPIFFE-Integration)
-- [Security Hardening](Security-Hardening) **✅ COMPLETE**
-- [Agent Presets](Agent-Presets)
+- [Architecture](Architecture.md)
+- [Agent Presets](Agent-Presets.md)
+- [Security Hardening](Security-Hardening.md)
+- [SPIFFE Integration](SPIFFE-Integration.md)
+- [API Reference](../docs/API-Reference.md)
 
-### Business
-- [Subscriptions](Subscriptions)
-- [Enterprise Edition](Enterprise-Edition)
+### Plans, nothing on sale
+- [Subscriptions](Subscriptions.md)
+- [Enterprise Edition](Enterprise-Edition.md)
 
 ## What is Runtime Fence?
 
-Runtime Fence is a safety ecosystem for AI agents, powered by Runtime Fence technology and SPIFFE identity. Every action an agent tries to take must pass through the fence first. If the action is risky or blocked, the fence stops it.
-
-**Key Differentiators:**
-- Unique SPIFFE ID per agent (not shared API keys)
-- <30 second kill switch (vs 24 hours for competitors)
-- Immutable audit logs with hash chain
-- Circuit breaker auto-kill on anomalies
-
-Think of it like an emergency stop button for your AI - one click and everything halts.
+A Python package that sits in front of your agent's tools. Your code asks the fence before each action, and the fence answers allowed or blocked with the reasons. It works offline. The API and web dashboard are optional, and you run them yourself.
 
 ## Core Concepts
 
-### SPIFFE Identity
-Each agent gets a unique cryptographic identity: `spiffe://killswitch.ai/agent/{uuid}`. This enables instant revocation and perfect forensics. See [SPIFFE Integration](SPIFFE-Integration).
-
 ### Kill Switch
-The emergency stop button. When activated, the agent's SPIFFE ID is revoked and ALL actions are blocked within 30 seconds.
-
-### Runtime Fence
-The underlying technology that wraps around your AI agent. It intercepts every action and validates it before allowing it through.
+After `fence.kill()`, or a kill from the API, the fence refuses every action until you reset it. It doesn't end the agent's process. The [FAQ](../docs/Troubleshooting-FAQ.md#the-agent-keeps-running-after-a-kill) covers that.
 
 ### Risk Scoring
-Every action is assigned a risk score (0-100). Higher scores mean more risk.
+Every action gets a score from 0 to 100. At 70 it's blocked. At 90 the fence trips its own kill switch, unless you turn that off. Anything on a block list or over a spending limit is refused whatever the score.
 
-### Circuit Breaker
-Automatically kills agents that:
-- Have 10+ consecutive failures
-- Exceed 80% error rate
-- Trigger anomaly detection (score >90)
+### What the fence can't do
+It runs inside your agent's Python process, so it can't contain an agent that runs its own code there. Use a container or a separate user account for that.
 
 ## Getting Started
 
@@ -78,4 +56,4 @@ fence = RuntimeFence(FenceConfig(
 result = fence.validate("read", "document.txt")
 ```
 
-See [Quick Start](Quick-Start) for full walkthrough.
+See [Quick Start](Quick-Start.md) for the full walkthrough.

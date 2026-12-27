@@ -23,7 +23,7 @@ fence.validate("read", "notes.txt")  # allowed=True, risk_score=0
 
 A blocked action, a blocked target or an over-limit spend is always refused, whatever `risk_threshold` is set to. The threshold decides how much risk is too much for everything else, such as a shell command or an absolute file path.
 
-**PyPI still has 1.0.0.** This page describes 1.2.0, which you can install from the repo until it is published. 1.2.0 adds YAML policy files, presets, prompt-injection checks, a dry-run sandbox for paths, URLs and commands, a process kill that escalates from SIGTERM to SIGKILL, and a network cut through iptables, pf or the Windows firewall. See the [changelog](CHANGELOG.md).
+**Don't use 1.0.0.** It can allow actions it should block. 1.2.0 is on PyPI and adds YAML policy files, presets, prompt-injection checks, a dry-run sandbox for paths, URLs and commands, a process kill that escalates from SIGTERM to SIGKILL (Mac and Linux), and a network cut through iptables, pf or the Windows firewall. See the [changelog](CHANGELOG.md).
 
 The fence runs inside your agent's Python process. It stops an agent that calls its tools through the fence. It can't contain one that runs arbitrary code in the same process, because that code can switch the fence off. Use a container or a separate user account for that.
 
@@ -38,33 +38,33 @@ fence test
 
 ### Core Capabilities
 
-- **🔴 Kill Switch** - Instantly stop any AI agent with one click
+- **🔴 Kill Switch** - Refuse every action until you reset it
 - **🚫 Action Blocking** - Define what actions agents cannot take
 - **🛡️ Target Protection** - Block access to sensitive files, APIs, or systems
 - **💰 Spending Limits** - Control how much an agent can spend
 - **📊 Risk Scoring** - Automatic risk assessment of every action
-- **📝 Audit Logging** - Complete trail of all agent activity
-- **📧 Email/SMS Alerts** - Get notified of suspicious behavior
+- **📝 Action Log** - The last 10,000 checks, kept in memory with their scores and reasons
+- **📧 Email/SMS Alerts** - Helpers in `alerts.py` that you call from your own code
 - **🖥️ Cross-Platform** - Windows, macOS, and Linux support
 
-### Security Hardening (6 Core Modules)
+### Security Modules
 
-- **🔒 Runtime Fence** - Real-time action validation and monitoring
-- **☠️ Kill Switch** - SIGTERM → SIGKILL emergency termination
-- **📝 Audit Logging** - Complete cryptographic audit trail
+- **🔒 Runtime Fence** - Checks each action before it runs
+- **☠️ Process Kill** - `kill_process()` sends SIGTERM, waits two seconds, then sends SIGKILL. Mac and Linux only for now, and [the agent needs its own session](docs/Troubleshooting-FAQ.md#the-agent-keeps-running-after-a-kill).
+- **🔍 Tamper Check** - `verify_self()` compares the package's files with frozen SHA-256 hashes when you call it
 - **🛡️ Offline Mode** - Works without external dependencies
 - **🎯 Risk Scoring** - Automatic threat assessment (0-100)
 
-### Production Tamper Detection
+### Tamper Detection
 
-Runtime Fence includes SHA-256 hash verification of all critical security modules. For production deployments, freeze hashes at build time:
+The package ships with SHA-256 hashes of its own modules. Freeze them again at build time:
 
 ```bash
 cd packages/python
 python freeze_hashes.py > runtime_fence/_frozen_hashes.py
 ```
 
-This generates `_frozen_hashes.py` containing SHA-256 hashes of every module in the package. At runtime, `bypass_protection.py` compares live file hashes against frozen values — any mismatch triggers a tamper alert.
+This generates `_frozen_hashes.py` containing SHA-256 hashes of every module in the package. `verify_self()` in `bypass_protection.py` compares the files on disk with those values. The fence doesn't call it for you.
 
 > **Important:** Re-run `freeze_hashes.py` after any change to those modules. A test fails if the hashes are stale.
 
@@ -121,6 +121,8 @@ def call_external_api(data):
 # Now the function goes through the fence automatically
 call_external_api({"key": "value"})
 ```
+
+The decorator checks the action name, the target you typed and an argument called `amount`. It doesn't see your function's other arguments, so for a shell command or a file path, call `fence.validate(action, the_command)` yourself.
 
 ---
 
@@ -294,7 +296,7 @@ fence = RuntimeFence(FenceConfig(
 ))
 
 # Validate actions
-result = fence.validate(action="delete", target="file.txt")
+result = fence.validate(action="delete", target="report")
 print(result.allowed)      # False
 print(result.risk_score)   # 50
 print(result.reasons)      # ["Action 'delete' is blocked"]
@@ -319,7 +321,7 @@ fence status             # Show fence status
 fence version            # Display version
 ```
 
-For REST API documentation (coming soon), see [API-Reference.md](docs/API-Reference.md).
+For the REST API, which you run yourself, see [API-Reference.md](docs/API-Reference.md).
 
 ---
 
@@ -328,12 +330,13 @@ For REST API documentation (coming soon), see [API-Reference.md](docs/API-Refere
 ### Environment Variables (Optional)
 
 ```bash
-# Agent identification
-FENCE_AGENT_ID=my-agent
-
-# Logging
-FENCE_LOG_LEVEL=INFO  # DEBUG, INFO, WARNING, ERROR
+# Policy file to load when policy_path isn't set
+FENCE_POLICY_PATH=fence_policy.yaml
 ```
+
+Without either, the fence loads `fence_policy.yaml` from the current folder or `~/.runtime_fence/policy.yaml` if one exists.
+
+For logs, configure Python's `logging` for the `runtime_fence` logger.
 
 ### Presets and Policy Files
 
@@ -422,9 +425,9 @@ Built by **RunTimeAdmin** | David Cooper | CCIE #14019
 As AI agents become more autonomous, the risk of unintended actions increases exponentially. Runtime Fence provides the safety layer that:
 - Prevents agents from deleting critical files
 - Blocks unauthorized API calls
-- Limits spending and resource usage
-- Provides complete audit trails
-- Enables instant emergency shutdowns
+- Limits spending
+- Logs every check
+- Gives you a kill switch
 
 **Use Cases:**
 - Coding assistants that modify your codebase
@@ -439,7 +442,7 @@ As AI agents become more autonomous, the risk of unintended actions increases ex
 
 - **GitHub:** [github.com/RunTimeAdmin/runtime-fence-ai](https://github.com/RunTimeAdmin/runtime-fence-ai)
 - **PyPI Package:** [pypi.org/project/runtime-fence](https://pypi.org/project/runtime-fence)
-- **Documentation:** [GitHub Wiki](https://github.com/RunTimeAdmin/runtime-fence-ai/wiki)
+- **Documentation:** [wiki folder](wiki/Home.md)
 - **Issues:** [Report bugs or request features](https://github.com/RunTimeAdmin/runtime-fence-ai/issues)
 - **Twitter:** [@protocol14019](https://x.com/protocol14019)
 
@@ -515,42 +518,27 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guid
 
 ## 📊 Status
 
-**Core Features (Production Ready):**
-- [x] Kill switch engine (sub-100ms response)
+Beta. The [FAQ](docs/Troubleshooting-FAQ.md#can-i-use-this-in-production) lists what to know before you rely on it.
+
+**Working:**
+- [x] Kill switch
 - [x] Python SDK (`pip install runtime-fence`)
 - [x] Action blocking & target protection
-- [x] Risk scoring & audit logging
+- [x] Risk scoring & action log
 - [x] CLI tools (`fence test`, `fence status`)
 - [x] Offline mode (no API required)
 - [x] LangChain integration
 
-**Coming Soon:**
-- [ ] TypeScript SDK
-- [ ] Web dashboard
-- [ ] REST API service
-- [ ] Mobile app
+**In the repo, run them yourself:**
+- [x] REST API and web dashboard
+- [x] TypeScript SDK (not on npm)
+- [ ] Mobile app (untested)
 
 ---
 
-## 🎯 Roadmap
+## 🎯 Ideas
 
-### Now: Core Safety (Q1 2025)
-- ✅ Python package on PyPI
-- ✅ Universal agent support
-- ✅ Offline-first architecture
-- 🚧 TypeScript/JavaScript SDK
-
-### Next: Integrations (Q2 2025)
-- LangSmith integration
-- CrewAI native support
-- Anthropic Claude tools
-- OpenAI Assistants API
-
-### Future: Enterprise (Q3 2025)
-- Multi-agent orchestration
-- Centralized dashboard
-- Team collaboration
-- Advanced analytics
+No dates and no promises: LangSmith and CrewAI integrations, and one dashboard for several teams.
 
 ---
 
@@ -558,7 +546,7 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guid
 
 - **GitHub:** [github.com/RunTimeAdmin/runtime-fence-ai](https://github.com/RunTimeAdmin/runtime-fence-ai)
 - **PyPI Package:** [pypi.org/project/runtime-fence](https://pypi.org/project/runtime-fence)
-- **Documentation:** [GitHub Wiki](https://github.com/RunTimeAdmin/runtime-fence-ai/wiki)
+- **Documentation:** [wiki folder](wiki/Home.md)
 - **Issues:** [Report bugs or request features](https://github.com/RunTimeAdmin/runtime-fence-ai/issues)
 - **Twitter:** [@protocol14019](https://x.com/protocol14019)
 
