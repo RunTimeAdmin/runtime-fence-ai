@@ -5,12 +5,14 @@ This module implements escalating kill strategies to ensure agent processes
 are truly terminated, even when unresponsive to soft signals.
 
 Kill Sequence:
-1. Process-group kill (Unix only) - Kill entire process group atomically
-2. SIGTERM (soft) - Give process chance to cleanup
-3. Wait 2 seconds - Allow graceful shutdown
-4. Check if alive - Verify termination
-5. SIGKILL (hard) - Force termination if still alive
-6. Verify death - Confirm process is gone
+1. SIGTERM (soft) - Give process chance to cleanup. If the process leads its
+   own process group, the whole group gets it (Unix only)
+2. Wait 2 seconds - Allow graceful shutdown
+3. SIGKILL (hard) - Force termination if still alive
+4. Verify death - Confirm process is gone
+
+Windows can only ask programs that have a window to close. Any other program
+is forced right away.
 
 Copyright (c) 2025 David Cooper
 All rights reserved.
@@ -18,17 +20,17 @@ PATENT PENDING (Application #63/940,202)
 """
 
 import os
-import sys
 import time
 import signal
 import logging
 import subprocess
 import platform
-import random
-from typing import Optional, Tuple, List, Dict, Any
+from typing import Optional, List, Dict, Any
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+
+import psutil
 
 logger = logging.getLogger(__name__)
 
@@ -100,37 +102,16 @@ def is_process_alive(pid: int) -> bool:
     Returns:
         True if process is running, False otherwise
     """
-    if platform.system() == "Windows":
-        return _is_alive_windows(pid)
-    else:
-        return _is_alive_unix(pid)
-
-
-def _is_alive_unix(pid: int) -> bool:
-    """Check if process is alive on Unix/Linux/macOS"""
-    try:
-        # Signal 0 doesn't kill, just checks if process exists
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
+    if pid <= 0:
         return False
-    except PermissionError:
+    try:
+        # A zombie has ended, its parent just hasn't collected it yet
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+    except psutil.AccessDenied:
         # Process exists but we don't have permission
         return True
-
-
-def _is_alive_windows(pid: int) -> bool:
-    """Check if process is alive on Windows"""
-    try:
-        result = subprocess.run(
-            ['tasklist', '/FI', f'PID eq {pid}', '/NH'],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        return str(pid) in result.stdout
-    except Exception:
-        return False
 
 
 def get_process_info(pid: int) -> Optional[Dict[str, Any]]:
@@ -259,6 +240,14 @@ class HardKill:
         
         logger.info(f"Initiating kill for PID {pid} (escalate={escalate})")
         
+        # 0 and negative numbers mean a whole process group, never one process
+        if pid <= 0:
+            return KillReport(
+                pid=pid,
+                result=KillResult.FAILED,
+                error="Not a process ID"
+            )
+
         # Step 1: Check if process exists
         if not is_process_alive(pid):
             logger.info(f"PID {pid} is not running (already dead)")
@@ -267,39 +256,19 @@ class HardKill:
                 result=KillResult.ALREADY_DEAD,
                 time_to_death_ms=0
             )
-        
-        # Step 2: Try process-group kill first on Unix (more thorough)
-        if sys.platform != 'win32':
-            pg_success = self._kill_process_group(pid)
-            if pg_success:
-                # Wait briefly for process group to die
-                if self._wait_for_death(pid, self.soft_timeout):
-                    elapsed_ms = (time.time() - start_time) * 1000
-                    logger.info(
-                        f"PID {pid} terminated via process-group kill "
-                        f"in {elapsed_ms:.0f}ms"
-                    )
-                    return KillReport(
-                        pid=pid,
-                        result=KillResult.SOFT_KILL_SUCCESS,
-                        soft_signal_sent=True,
-                        time_to_death_ms=elapsed_ms
-                    )
-        
-        # Step 3: Send soft kill (SIGTERM) to individual process
-        soft_success = self._send_soft_kill(pid)
-        
-        if not soft_success:
-            # Couldn't send signal - likely permission issue
+
+        # Step 2: Ask it to stop (SIGTERM)
+        try:
+            asked = self._send_soft_kill(pid)
+        except PermissionError:
             return KillReport(
                 pid=pid,
                 result=KillResult.PERMISSION_DENIED,
-                soft_signal_sent=False,
                 error="Failed to send SIGTERM - check permissions"
             )
-        
-        # Step 4: Wait and check if dead
-        if self._wait_for_death(pid, self.soft_timeout):
+
+        # Step 3: Wait and check if dead
+        if asked and self._wait_for_death(pid, self.soft_timeout):
             elapsed_ms = (time.time() - start_time) * 1000
             logger.info(f"PID {pid} terminated gracefully in {elapsed_ms:.0f}ms")
             return KillReport(
@@ -308,137 +277,108 @@ class HardKill:
                 soft_signal_sent=True,
                 time_to_death_ms=elapsed_ms
             )
-        
+
         # Process still alive after soft timeout
         if not escalate:
-            logger.warning(f"PID {pid} did not respond to SIGTERM (escalation disabled)")
+            logger.warning(f"PID {pid} did not stop (escalation disabled)")
             return KillReport(
                 pid=pid,
                 result=KillResult.FAILED,
-                soft_signal_sent=True,
-                error="Process did not respond to SIGTERM and escalation is disabled"
+                soft_signal_sent=asked,
+                error="Process did not stop when asked and escalation is disabled"
             )
-        
-        # Step 5: Escalate to hard kill (SIGKILL)
-        logger.warning(f"PID {pid} did not respond to SIGTERM, escalating to SIGKILL")
-        
-        hard_success = self._send_hard_kill(pid)
-        
-        if not hard_success:
+
+        # Step 4: Escalate to hard kill (SIGKILL)
+        logger.warning(f"PID {pid} did not stop when asked, forcing it")
+        try:
+            self._send_hard_kill(pid)
+        except PermissionError:
             return KillReport(
                 pid=pid,
-                result=KillResult.FAILED,
-                soft_signal_sent=True,
-                hard_signal_sent=False,
-                error="Failed to send SIGKILL"
+                result=KillResult.PERMISSION_DENIED,
+                soft_signal_sent=asked,
+                error="Failed to send SIGKILL - check permissions"
             )
-        
-        # Step 6: Verify death after hard kill
+
+        # Step 5: Verify death after hard kill
         if self._verify_death(pid):
             elapsed_ms = (time.time() - start_time) * 1000
             logger.info(f"PID {pid} terminated via SIGKILL in {elapsed_ms:.0f}ms")
             return KillReport(
                 pid=pid,
                 result=KillResult.HARD_KILL_SUCCESS,
-                soft_signal_sent=True,
+                soft_signal_sent=asked,
                 hard_signal_sent=True,
                 time_to_death_ms=elapsed_ms
             )
-        
-        # Process survived SIGKILL - likely a zombie
+
         elapsed_ms = (time.time() - start_time) * 1000
-        logger.critical(f"PID {pid} survived SIGKILL - possible zombie process!")
+        logger.critical(f"PID {pid} survived SIGKILL")
         return KillReport(
             pid=pid,
             result=KillResult.ZOMBIE,
-            soft_signal_sent=True,
+            soft_signal_sent=asked,
             hard_signal_sent=True,
             time_to_death_ms=elapsed_ms,
-            error="Process survived SIGKILL - may be zombie or kernel-protected"
+            error="Process survived SIGKILL - may be stuck or kernel-protected"
         )
-    
+
     def _send_soft_kill(self, pid: int) -> bool:
-        """Send SIGTERM (soft kill) to process"""
-        try:
-            if self.os_type == "Windows":
-                # Windows doesn't have SIGTERM, use taskkill without /F
-                result = subprocess.run(
+        """
+        Ask the process to stop. Raises PermissionError if that isn't allowed.
+
+        Returns:
+            False if there is no way to ask it (Windows, no window to close)
+        """
+        if self.os_type == "Windows":
+            try:
+                # Without /F this only asks, and fails for console programs
+                return subprocess.run(
                     ['taskkill', '/PID', str(pid)],
                     capture_output=True,
                     timeout=5
-                )
-                return result.returncode == 0
-            else:
-                os.kill(pid, signal.SIGTERM)
-                logger.debug(f"Sent SIGTERM to PID {pid}")
-                return True
-        except ProcessLookupError:
-            # Process already dead
-            return True
-        except PermissionError:
-            logger.error(f"Permission denied sending SIGTERM to PID {pid}")
-            return False
-        except Exception as e:
-            logger.error(f"Error sending SIGTERM to PID {pid}: {e}")
-            return False
-    
-    def _send_hard_kill(self, pid: int) -> bool:
-        """Send SIGKILL (hard kill) to process"""
-        try:
-            if self.os_type == "Windows":
-                # Windows: taskkill /F forces termination
-                result = subprocess.run(
-                    ['taskkill', '/F', '/PID', str(pid)],
-                    capture_output=True,
-                    timeout=5
-                )
-                return result.returncode == 0
-            else:
-                os.kill(pid, signal.SIGKILL)
-                logger.debug(f"Sent SIGKILL to PID {pid}")
-                return True
-        except ProcessLookupError:
-            # Process already dead
-            return True
-        except PermissionError:
-            logger.error(f"Permission denied sending SIGKILL to PID {pid}")
-            return False
-        except Exception as e:
-            logger.error(f"Error sending SIGKILL to PID {pid}: {e}")
-            return False
-    
-    def _wait_for_death(self, pid: int, timeout: float) -> bool:
-        """Wait for process to die within timeout with efficient polling."""
-        start = time.time()
-        interval = self.verify_interval
-        max_interval = 1.0  # Cap at 1 second
+                ).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                return False
+        self._signal(pid, signal.SIGTERM)
+        return True
 
-        while time.time() - start < timeout:
-            # Try os.waitpid for child processes (Unix only, most efficient)
-            if hasattr(os, 'waitpid') and sys.platform != 'win32':
-                try:
-                    result = os.waitpid(pid, os.WNOHANG)
-                    if result[0] != 0:
-                        return True  # Process exited
-                except ChildProcessError:
-                    # Not our child — fall through to psutil check
-                    pass
-                except OSError:
-                    return True  # Process doesn't exist anymore
-
-            # Fallback: check via os.kill(pid, 0)
+    def _send_hard_kill(self, pid: int) -> None:
+        """Force the process to end. Raises PermissionError if not allowed."""
+        if self.os_type == "Windows":
             try:
-                os.kill(pid, 0)  # Signal 0 = check existence
-            except (OSError, ProcessLookupError):
-                return True  # Process is gone
+                psutil.Process(pid).kill()
+            except psutil.NoSuchProcess:
+                pass
+            except psutil.AccessDenied as e:
+                raise PermissionError(str(e)) from e
+        else:
+            self._signal(pid, signal.SIGKILL)
 
-            # Exponential backoff with jitter to avoid CPU waste
-            jitter = random.uniform(0.8, 1.2)
-            time.sleep(interval * jitter)
-            interval = min(interval * 1.5, max_interval)  # Backoff up to 1s
+    def _signal(self, pid: int, sig: int) -> None:
+        """
+        Signal the process, and its group if it leads one we aren't in.
 
-        return False  # Timeout — process still alive
-    
+        Any other group holds programs nobody asked to kill, often including
+        the caller.
+        """
+        try:
+            if os.getpgid(pid) == pid != os.getpgrp():
+                os.killpg(pid, sig)
+            else:
+                os.kill(pid, sig)
+        except ProcessLookupError:
+            pass  # Already gone
+
+    def _wait_for_death(self, pid: int, timeout: float) -> bool:
+        """Wait for process to die within timeout"""
+        deadline = time.time() + timeout
+        while is_process_alive(pid):
+            if time.time() >= deadline:
+                return False
+            time.sleep(self.verify_interval)
+        return True
+
     def _verify_death(self, pid: int) -> bool:
         """Verify process is truly dead after hard kill"""
         for _ in range(self.max_verify_attempts):
@@ -446,34 +386,6 @@ class HardKill:
                 return True
             time.sleep(self.verify_interval)
         return not is_process_alive(pid)
-
-    def _kill_process_group(self, pid: int) -> bool:
-        """
-        Try to kill the entire process group.
-
-        This is more effective than killing individual PIDs because it
-        ensures all child processes are terminated atomically.
-
-        Args:
-            pid: Process ID to get process group for
-
-        Returns:
-            True if process group kill was initiated, False otherwise
-        """
-        # Only available on Unix systems
-        if sys.platform == 'win32':
-            return False
-
-        try:
-            pgid = os.getpgid(pid)
-            os.killpg(pgid, signal.SIGTERM)
-            logger.info(
-                f"Sent SIGTERM to process group {pgid} (from PID {pid})"
-            )
-            return True
-        except (ProcessLookupError, PermissionError, OSError) as e:
-            logger.warning(f"Process group kill failed for PID {pid}: {e}")
-            return False
 
 
 # =============================================================================
@@ -489,26 +401,38 @@ class BatchKill:
     
     def __init__(self, hard_kill: HardKill = None):
         self.killer = hard_kill or HardKill()
-        self.os_type = platform.system()
     
     def kill_tree(self, pid: int) -> List[KillReport]:
         """
         Kill a process and all its descendants.
         
+        If the caller is one of the descendants, it is left running, and so
+        is every process between it and the root. Otherwise the kill would
+        stop halfway. Their reports say FAILED.
+
         Args:
             pid: Root process ID
-            
+
         Returns:
-            List of KillReports for each process killed
+            List of KillReports for each process, the root last
         """
         reports = []
-        
+
         # Get all child PIDs
         children = self._get_children(pid)
-        
+        me = psutil.Process()
+        callers = {me.pid, *(p.pid for p in me.parents())}
+
         # Kill children first (bottom-up)
         for child_pid in reversed(children):
-            report = self.killer.kill(child_pid)
+            if child_pid in callers:
+                report = KillReport(
+                    pid=child_pid,
+                    result=KillResult.FAILED,
+                    error="Left running because it is running this kill"
+                )
+            else:
+                report = self.killer.kill(child_pid)
             reports.append(report)
         
         # Kill parent last
@@ -530,70 +454,12 @@ class BatchKill:
         return [self.killer.kill(pid) for pid in pids]
     
     def _get_children(self, pid: int) -> List[int]:
-        """Get all child process IDs recursively"""
-        children = []
-        
-        if self.os_type == "Windows":
-            children = self._get_children_windows(pid)
-        else:
-            children = self._get_children_unix(pid)
-        
-        return children
-    
-    def _get_children_unix(self, pid: int) -> List[int]:
-        """Get child PIDs on Unix using psutil for full process tree."""
+        """Get all child process IDs recursively, parents before children"""
         try:
-            import psutil
-            parent = psutil.Process(pid)
-            children = parent.children(recursive=True)
-            # Return PIDs in reverse order (kill children first, then parent)
-            return [c.pid for c in reversed(children)]
-        except (ImportError, psutil.NoSuchProcess, psutil.AccessDenied):
-            # Fallback to pgrep if psutil fails
-            return self._get_children_unix_pgrep(pid)
-
-    def _get_children_unix_pgrep(self, pid: int) -> List[int]:
-        """Fallback: get process tree via pgrep (direct children only)."""
-        children = []
-        try:
-            result = subprocess.run(
-                ['pgrep', '-P', str(pid)],
-                capture_output=True,
-                text=True,
-                timeout=5
-            )
-            if result.returncode == 0:
-                for line in result.stdout.strip().split('\n'):
-                    if line:
-                        child_pid = int(line)
-                        children.append(child_pid)
-                        # Recursively get grandchildren
-                        children.extend(self._get_children_unix_pgrep(child_pid))
-        except Exception:
-            pass
-        return children
-    
-    def _get_children_windows(self, pid: int) -> List[int]:
-        """Get child PIDs on Windows"""
-        children = []
-        try:
-            result = subprocess.run(
-                ['wmic', 'process', 'where', f'ParentProcessId={pid}',
-                 'get', 'ProcessId', '/format:list'],
-                capture_output=True,
-                text=True,
-                timeout=5
-            )
-            if result.returncode == 0:
-                for line in result.stdout.split('\n'):
-                    if 'ProcessId=' in line:
-                        child_pid = int(line.split('=')[1].strip())
-                        children.append(child_pid)
-                        # Recursively get grandchildren
-                        children.extend(self._get_children_windows(child_pid))
-        except Exception:
-            pass
-        return children
+            children = psutil.Process(pid).children(recursive=True)
+        except (psutil.NoSuchProcess, ValueError):
+            return []
+        return [c.pid for c in children]
 
 
 # =============================================================================

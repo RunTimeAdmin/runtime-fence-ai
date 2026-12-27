@@ -31,7 +31,7 @@ The fence never starts these for you.
 
 | Module | What it does |
 |--------|--------------|
-| `hard_kill.py` | Ends a process: SIGTERM, two seconds, then SIGKILL. Mac and Linux only for now. Read [this](../docs/Troubleshooting-FAQ.md#the-agent-keeps-running-after-a-kill) first. |
+| `hard_kill.py` | Asks a process to stop, waits two seconds, then forces it. Windows console programs are forced right away. [Example](../docs/Troubleshooting-FAQ.md#the-agent-keeps-running-after-a-kill). |
 | `network_kill.py` | Cuts the network through iptables, pf or the Windows firewall. Needs root or administrator rights. |
 | `bypass_protection.py` | Compares the package's files with frozen hashes (`verify_self()`) and watches for changes |
 | `task_adherence.py` | Compares recent actions with the original task |

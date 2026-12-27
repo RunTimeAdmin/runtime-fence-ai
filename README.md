@@ -23,7 +23,7 @@ fence.validate("read", "notes.txt")  # allowed=True, risk_score=0
 
 A blocked action, a blocked target or an over-limit spend is always refused, whatever `risk_threshold` is set to. The threshold decides how much risk is too much for everything else, such as a shell command or an absolute file path.
 
-**Don't use 1.0.0.** It can allow actions it should block. 1.2.0 is on PyPI and adds YAML policy files, presets, prompt-injection checks, a dry-run sandbox for paths, URLs and commands, a process kill that escalates from SIGTERM to SIGKILL (Mac and Linux), and a network cut through iptables, pf or the Windows firewall. See the [changelog](CHANGELOG.md).
+**Don't use 1.0.0.** It can allow actions it should block. Version 1.2 adds YAML policy files, presets, prompt-injection checks, a dry-run sandbox for paths, URLs and commands, a process kill that forces a program to end if it won't stop when asked, and a network cut through iptables, pf or the Windows firewall. See the [changelog](CHANGELOG.md).
 
 The fence runs inside your agent's Python process. It stops an agent that calls its tools through the fence. It can't contain one that runs arbitrary code in the same process, because that code can switch the fence off. Use a container or a separate user account for that.
 
@@ -50,7 +50,7 @@ fence test
 ### Security Modules
 
 - **🔒 Runtime Fence** - Checks each action before it runs
-- **☠️ Process Kill** - `kill_process()` sends SIGTERM, waits two seconds, then sends SIGKILL. Mac and Linux only for now, and [the agent needs its own session](docs/Troubleshooting-FAQ.md#the-agent-keeps-running-after-a-kill).
+- **☠️ Process Kill** - `kill_process()` asks a program to stop, waits two seconds, then forces it. Windows console programs are forced right away. Use 1.2.1 or later, [older versions don't work on Windows](docs/Troubleshooting-FAQ.md#the-agent-keeps-running-after-a-kill).
 - **🔍 Tamper Check** - `verify_self()` compares the package's files with frozen SHA-256 hashes when you call it
 - **🛡️ Offline Mode** - Works without external dependencies
 - **🎯 Risk Scoring** - Automatic threat assessment (0-100)

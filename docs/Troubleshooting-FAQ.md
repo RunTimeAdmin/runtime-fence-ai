@@ -1,6 +1,6 @@
 # Troubleshooting & FAQ
 
-Answers for Runtime Fence 1.2.0, checked against the code.
+Answers for Runtime Fence 1.2.1, checked against the code.
 
 ## Table of Contents
 
@@ -193,20 +193,19 @@ def run_command(command):
 
 `fence.kill()` makes the fence refuse every later action. It doesn't stop code that is already running, or code that never asks the fence. To end the agent's process, kill it from another one.
 
-On Windows, use `taskkill /F /T /PID <pid>`. In 1.2.0 `kill_process()` can't end a console program there. It returns `PERMISSION_DENIED` and the program keeps running.
-
-On Mac and Linux, start the agent in its own session. `kill_process()` signals the whole process group, so without that it also ends the program that called it:
-
 ```python
-import subprocess
-from runtime_fence import kill_process
+import subprocess, sys
+from runtime_fence import kill_process_tree
 
-agent = subprocess.Popen(["python3", "my_agent.py"], start_new_session=True)
+agent = subprocess.Popen([sys.executable, "my_agent.py"])
 
-print(kill_process(agent.pid).result)
+for report in kill_process_tree(agent.pid):
+    print(report.pid, report.result)
 ```
 
-This asks the process to stop, waits two seconds, then forces it.
+This ends the agent and every program it started. On Mac and Linux it asks each one to stop, waits two seconds, then forces it. Windows can't ask a console program to stop, so those are forced right away and get no chance to clean up. `kill_process()` does the same for the agent alone. On Mac and Linux, that includes its process group if the agent leads one, as it does with `start_new_session=True`.
+
+Use 1.2.1 or later for this. In 1.2.0, `kill_process()` can't end a console program on Windows, and on Mac and Linux it can also end the program that called it.
 
 `NetworkKillManager` can cut the agent's network through iptables, pf or the Windows firewall. It needs root or administrator rights. Try it on a test machine first.
 
@@ -222,7 +221,7 @@ The package can check its own files for changes (`verify_self()`), but it doesn'
 
 ### How fast is the kill switch?
 
-`fence.kill()` takes effect on the next `validate()` call. A kill from the API arrives over the WebSocket, as fast as your network, and only while the agent is connected. Ending the process with `kill_process()` can take a few seconds, because it gives the process time to stop by itself. It [doesn't work on Windows yet](#the-agent-keeps-running-after-a-kill).
+`fence.kill()` takes effect on the next `validate()` call. A kill from the API arrives over the WebSocket, as fast as your network, and only while the agent is connected. Ending the process with `kill_process()` can take a few seconds, because it gives the process time to stop by itself.
 
 ### What data is stored?
 
@@ -241,7 +240,7 @@ If you run the API, it stores your accounts, agents, request counts, and who kil
 It's beta software and comes with no uptime guarantee or support contract. The Python package has automated tests on Windows and Linux. Before you rely on it, know that:
 
 - spending totals, the action log and the killed state live in memory and start over when the process does
-- the API runs as a single process, and version 1.2.0 hasn't been tested against a live Supabase project
+- the API runs as a single process, and version 1.2.1 hasn't been tested against a live Supabase project
 - the mobile app hasn't been tested
 
 Use it as one layer. Keep the agent's own permissions small too.
