@@ -7,6 +7,9 @@
 | `agent_id` | required | Name of this agent |
 | `blocked_actions` | `[]` | Actions to refuse. The whole name has to match; letter case and outer spaces don't matter. |
 | `blocked_targets` | `[]` | Targets to refuse: plain text, globs (`*.pem`) or regexes (`re:^db-\d+$`) |
+| `ask_actions` | `[]` | Actions a person has to approve each time. See [Asking a Person](#asking-a-person). |
+| `approver` | none | The function that asks. Without one, every action in `ask_actions` is refused. |
+| `approval_timeout` | `300.0` | Seconds to wait for an answer before refusing |
 | `spending_limit` | `1000.0` | Most this fence may spend in total |
 | `risk_threshold` | `RiskLevel.HIGH` | See [Risk Thresholds](#risk-thresholds) |
 | `auto_kill_on_critical` | `True` | Trip the kill switch at a score of 90 |
@@ -50,6 +53,38 @@ An action is refused when its score reaches the threshold.
 | `RiskLevel.CRITICAL` | 70, the same as `HIGH` |
 
 Block lists and spending limits apply whatever the score.
+
+## Asking a Person
+
+List the actions in `ask_actions` and set an `approver`. `ask_in_terminal` asks in the terminal, and only a typed "yes" approves. Policy files can hold `ask_actions` too, for everyone or for one agent, and the lists add up. The approver is always set in code.
+
+To ask somewhere else, write a function that takes the request and returns `True` or `False`:
+
+```python
+from runtime_fence import RuntimeFence, FenceConfig
+
+def ask_on_chat(request):
+    text = f"{request.agent_id!r} wants {request.action!r} on {request.target!r}: {request.details}"
+    return post_and_wait_for_button(text)  # your code, True or False
+
+fence = RuntimeFence(FenceConfig(
+    agent_id="mail-agent",
+    ask_actions=["send_email"],
+    approver=ask_on_chat,
+))
+```
+
+How it behaves:
+
+- The agent waits while the question is open. After `approval_timeout` seconds the action is refused, and a late yes does nothing.
+- Only `True` is a yes. An error or any other value refuses, and so does an `async` function, because the fence doesn't await it.
+- Every call is asked about again, even an identical one.
+- The fence asks last. Something a block list, a spending limit or the kill switch refuses is never asked about, and a kill during the wait beats a yes.
+- `validate()` blocks its thread. In async code, call it with `await asyncio.to_thread(fence.validate, ...)`. Tools from `wrap_tools_with_fence()` already do that for async calls.
+
+`request` has `agent_id`, `action`, `target`, `amount`, `details` and `expires_at`. The agent picks the action and target, so show them with `!r`, as above, or a crafted target could fake part of the message. `details` is escaped already. It holds the `context` and `metadata` given to `validate()`, or every argument of a function under `wrap_function()`, so a password passed as an argument shows up there.
+
+The question is asked inside the agent's own process. Code running there can replace the approver, the same as it can switch off the fence.
 
 ## Environment Variables
 

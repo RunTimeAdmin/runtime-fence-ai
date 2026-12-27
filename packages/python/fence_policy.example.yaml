@@ -13,6 +13,11 @@ blocked_actions:
   - code_execution
   - system_command
 
+# Actions a person has to approve each time. They are refused unless your code
+# sets an approver in FenceConfig.
+# ask_actions:
+#   - send_email
+
 # Targets blocked for ALL agents: plain text, globs, or
 # regexes starting with re:
 blocked_targets:

@@ -12,6 +12,7 @@ from .core import (
     KillPropagationClient,
     create_fence,
 )
+from .approval import ApprovalRequest, ask_in_terminal
 from .bypass_protection import (
     IntegrityVerifier,
     BypassProtection,
@@ -147,7 +148,7 @@ try:
 except ImportError:
     pass
 
-__version__ = "1.2.3"
+__version__ = "1.3.0"
 
 __all__ = [
     # Core
@@ -158,6 +159,9 @@ __all__ = [
     "RiskLevel",
     "KillPropagationClient",
     "create_fence",
+    # Approval
+    "ApprovalRequest",
+    "ask_in_terminal",
     # Bypass Protection
     "IntegrityVerifier",
     "BypassProtection",

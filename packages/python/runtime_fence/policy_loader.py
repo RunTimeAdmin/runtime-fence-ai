@@ -52,6 +52,7 @@ class AgentPolicy:
     blocked_actions: Optional[List[str]] = None
     allowed_targets: Optional[List[str]] = None
     blocked_targets: Optional[List[str]] = None
+    ask_actions: Optional[List[str]] = None
     max_risk_score: int = 100
     spending: Optional[SpendingPolicy] = None
     time_controls: Optional[TimePolicy] = None
@@ -68,6 +69,7 @@ class FencePolicy:
     allowed_actions: Optional[List[str]] = None  # None = allow all not blocked
     blocked_targets: List[str] = field(default_factory=list)
     allowed_targets: Optional[List[str]] = None
+    ask_actions: List[str] = field(default_factory=list)  # a person decides
 
     # Spending limits
     spending: Optional[SpendingPolicy] = None
@@ -122,13 +124,15 @@ def _parse_agent_policy(agent_id: str, data: dict) -> AgentPolicy:
     """Parse per-agent policy overrides."""
     _check_keys(data, {
         "allowed_actions", "blocked_actions", "allowed_targets",
-        "blocked_targets", "max_risk_score", "spending", "time_controls",
+        "blocked_targets", "ask_actions", "max_risk_score", "spending",
+        "time_controls",
     }, f"agents.{agent_id}")
     policy = AgentPolicy(agent_id=agent_id)
     policy.allowed_actions = _str_list(data, "allowed_actions")
     policy.blocked_actions = _str_list(data, "blocked_actions")
     policy.allowed_targets = _str_list(data, "allowed_targets")
     policy.blocked_targets = _str_list(data, "blocked_targets")
+    policy.ask_actions = _str_list(data, "ask_actions")
     policy.max_risk_score = int(data.get("max_risk_score", 100))
 
     if "spending" in data:
@@ -353,8 +357,8 @@ def _parse_policy(data: dict) -> FencePolicy:
     """Parse complete policy from YAML data."""
     _check_keys(data, {
         "version", "default_risk_threshold", "blocked_actions",
-        "allowed_actions", "blocked_targets", "allowed_targets", "modules",
-        "prompt_guard", "spending", "time_controls", "agents",
+        "allowed_actions", "blocked_targets", "allowed_targets", "ask_actions",
+        "modules", "prompt_guard", "spending", "time_controls", "agents",
     }, "policy")
     policy = FencePolicy()
 
@@ -364,6 +368,7 @@ def _parse_policy(data: dict) -> FencePolicy:
     policy.allowed_actions = _str_list(data, "allowed_actions")
     policy.blocked_targets = _str_list(data, "blocked_targets", [])
     policy.allowed_targets = _str_list(data, "allowed_targets")
+    policy.ask_actions = _str_list(data, "ask_actions", [])
 
     # Module toggles
     modules = data.get("modules") or {}

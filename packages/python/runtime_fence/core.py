@@ -18,6 +18,7 @@ from enum import Enum
 from collections import defaultdict, deque
 
 from .action_sandbox import ActionSandbox
+from .approval import ApprovalRequest, Approver, refusal
 from .behavioral_thresholds import BehavioralThresholds, ExfiltrationDetector
 from .fail_mode import FailModeHandler, FailModeConfig, FailMode
 from .intent_analyzer import IntentAnalyzer
@@ -227,8 +228,18 @@ class FenceConfig:
     allowed_domains: list = None
     blocked_domains: list = None
     max_data_bytes: int = 10_000_000
+    # Actions a person has to approve, one call at a time
+    ask_actions: list = field(default_factory=list)
+    approver: Optional[Approver] = None  # None refuses every ask_action
+    approval_timeout: float = 300.0  # seconds to wait for an answer
 
     def __post_init__(self):
+        if isinstance(self.ask_actions, str):
+            raise ValueError("ask_actions must be a list")
+        if self.approver is not None and not callable(self.approver):
+            raise ValueError("approver must be a function")
+        if not 0 < self.approval_timeout <= threading.TIMEOUT_MAX:
+            raise ValueError("approval_timeout must be a number over 0")
         if self.offline_mode is None:
             self.offline_mode = (
                 not self.api_key and self.api_url == DEFAULT_API_URL
@@ -976,6 +987,29 @@ class RuntimeFence:
         # Auto-kill on critical
         self._auto_kill(risk_score)
 
+        # Ask a person last, and only about what every other check allows
+        if (
+            allowed
+            and not self.killed
+            and self._must_ask(action, agent_id)
+        ):
+            now = time.time()
+            logger.warning(f"Waiting for approval: {action!r} -> {target!r}")
+            refused = refusal(
+                self.config.approver,
+                ApprovalRequest(
+                    agent_id=agent_id,
+                    action=action,
+                    target=target,
+                    amount=amount,
+                    details=repr({**(context or {}), **(metadata or {})}),
+                    expires_at=now + self.config.approval_timeout,
+                ),
+                self.config.approval_timeout,
+            )
+            allowed = refused is None
+            reasons.append(refused or "Approved by a person")
+
         # The checks above take time. Look again before saying yes, so a kill
         # or another thread's spend in the meantime counts.
         with self._spend_lock:
@@ -1005,6 +1039,15 @@ class RuntimeFence:
         )
 
         return result
+
+    def _must_ask(self, action: str, agent_id: str) -> bool:
+        lists = [self.config.ask_actions]
+        if self._policy:
+            lists.append(self._policy.ask_actions)
+            agent_policy = self._policy_for(agent_id)
+            if agent_policy:
+                lists.append(agent_policy.ask_actions or [])
+        return any(self._is_blocked(names, action) for names in lists)
 
     @staticmethod
     def _is_blocked(names: Sequence[str], action: str) -> bool:
@@ -1138,7 +1181,11 @@ class RuntimeFence:
                 amount = float(amount)
 
                 # Validate through fence
-                result = self.validate(action_name, target, amount)
+                # metadata, unlike context, stays out of the API call
+                result = self.validate(
+                    action_name, target, amount,
+                    metadata={"arguments": dict(bound.arguments)},
+                )
                 
                 if not result.allowed:
                     raise PermissionError(

@@ -18,6 +18,7 @@ Basic Usage:
 
 from typing import Any, Callable, Dict, List, Optional, Union
 from runtime_fence import RuntimeFence, FenceConfig, RiskLevel
+import asyncio
 import inspect
 import logging
 
@@ -110,8 +111,8 @@ class FencedTool(BaseTool):
         super().__init__(**kwargs)
         self._fence = fence
     
-    def _run(self, *args, **kwargs) -> Any:
-        """Validate the call, then run the original tool."""
+    def _validate(self, args: tuple, kwargs: Dict[str, Any]) -> None:
+        """Raise PermissionError if the fence refuses this call."""
         try:
             bound = inspect.signature(self.func).bind(*args, **kwargs)
             bound.apply_defaults()
@@ -120,6 +121,13 @@ class FencedTool(BaseTool):
             tool_input = {**dict(enumerate(args)), **kwargs}
         # Lift what a **kwargs parameter collected, so "amount" is seen
         _check(self._fence, self.name, {**tool_input, **kwargs})
+
+    def _run(self, *args, **kwargs) -> Any:
+        """Validate the call, then run the original tool."""
+        self._validate(args, kwargs)
+        return self._call(*args, **kwargs)
+
+    def _call(self, *args, **kwargs) -> Any:
         try:
             return self.func(*args, **kwargs)
         except Exception as e:
@@ -128,8 +136,9 @@ class FencedTool(BaseTool):
 
     async def _arun(self, *args, **kwargs) -> Any:
         """Async version."""
-        # For now, just call the sync version
-        return self._run(*args, **kwargs)
+        # In a thread, because waiting for a person would stop the event loop
+        await asyncio.to_thread(self._validate, args, kwargs)
+        return self._call(*args, **kwargs)
 
 
 def wrap_tools_with_fence(tools: List[BaseTool], fence: RuntimeFence) -> List[FencedTool]:
