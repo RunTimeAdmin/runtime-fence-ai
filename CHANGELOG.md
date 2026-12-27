@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 - The API stores only a SHA-256 hash of each API key. It used to store the key itself, so a copy of the `users` table gave working access to every account. Existing keys keep working. To convert the ones already saved, update the API, then run `infrastructure/database/hash_api_keys.sql`. Backups and database request logs from before that can still hold the old keys: if any may have leaked, replace the keys with `POST /api/auth/refresh-key`.
+- Behind a proxy, the API counted every caller as one address, so anyone could use up the 100 requests a minute and get kill requests refused. Set `TRUST_PROXY` to the number of proxies in front of the API and each caller gets their own limit. Nothing changes until you set it.
 
 ### Fixed
 - Without a database, `POST /api/auth/refresh-key` left dashboards opened with the old key connected. It closes them now.

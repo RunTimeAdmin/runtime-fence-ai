@@ -118,6 +118,8 @@ Tokens last 24 hours. Log in again, or call `POST /api/auth/refresh` before the 
 
 The API takes 100 requests a minute from each IP address, and every `validate()` call from a connected fence is one of them. `retryAfter` in the answer is the number of seconds to wait. Kills have their own limit, so a busy agent can't stop you from killing it.
 
+If the API is behind a proxy and everyone gets this error at once, set [`TRUST_PROXY`](API-Reference.md#behind-a-proxy).
+
 ### The API is down
 
 `fail_mode` decides what the fence does:

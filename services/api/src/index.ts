@@ -365,6 +365,14 @@ export function initializeWebSocketServer(server: Server) {
   return wss;
 }
 
+// How many proxies stand in front of the API. Without it everyone behind a proxy shares one rate limit.
+// A number only: trusting every hop would let callers make up their address.
+const TRUST_PROXY = process.env.TRUST_PROXY || '0';
+if (!/^\d$/.test(TRUST_PROXY)) {
+  throw new Error('TRUST_PROXY must be the number of proxies in front of the API, from 0 to 9');
+}
+app.set('trust proxy', Number(TRUST_PROXY));
+
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
