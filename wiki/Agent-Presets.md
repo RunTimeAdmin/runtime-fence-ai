@@ -19,7 +19,7 @@ fence = RuntimeFence(FenceConfig(agent_id="my-agent", preset="coding-assistant")
 
 A score over the cap is refused, and so is anything from 70 up. An action that comes sooner than the pause, or outside the hours, is refused. The `spending_limit` in your `FenceConfig` still applies and is $1,000 unless you change it, so `trading-bot` needs a higher one to reach its own limits.
 
-Action names have to match exactly. The presets block `system_command` and `file_delete`, for example, so an agent that calls the same thing `shell` or `rm` needs those names added.
+The whole action name has to match, though letter case doesn't matter. The presets block `system_command` and `file_delete`, for example, so an agent that calls the same thing `shell` or `rm` needs those names added.
 
 ## Adding your own rules
 

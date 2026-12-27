@@ -10,7 +10,7 @@ import json
 import urllib.request
 from importlib.metadata import version, PackageNotFoundError
 
-__version__ = "1.2.2"
+__version__ = "1.2.3"
 PYPI_URL = "https://pypi.org/pypi/runtime-fence/json"
 GITHUB_RELEASES = "https://api.github.com/repos/RunTimeAdmin/runtime-fence-ai/releases/latest"
 

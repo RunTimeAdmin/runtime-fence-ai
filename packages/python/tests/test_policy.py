@@ -256,3 +256,15 @@ def test_several_targets():
 def test_allowlist_match_is_anchored():
     assert allowlist_match("https://api.example.com/*", "https://api.example.com/v1")
     assert not allowlist_match("api.example.com", "https://api.example.com.evil.io")
+
+
+def test_policy_and_agent_blocks_ignore_letter_case():
+    f = fence("blocked_actions: [Drop_Table]\nagents: {bot: {blocked_actions: [deploy]}}")
+    assert not allowed(f, "drop_table", "users")
+    assert not allowed(f, "DEPLOY ", "site")
+
+
+def test_an_action_allowlist_stays_exact():
+    f = fence("allowed_actions: [read]")
+    assert allowed(f, "read", "notes")
+    assert not allowed(f, "Read", "notes")

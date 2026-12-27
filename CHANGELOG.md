@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-27
+
 ### Changed
 - The API enforces an agent's `permissions` and `rateLimit`. It used to save them and ignore them. `permissions` lists the actions the agent may take, by exact name, and an empty list allows any. `rateLimit` is checks per minute. **Look at your agents before you update:** one registered with `["read"]` is now refused `read_file`. Breaking either limit refuses the action and never kills the agent.
 
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API code for settings, usage tracking and Stripe subscriptions, which the API never ran, and the `stripe` package. The database tables stay. The web app no longer connects to Supabase.
 
 ### Security
+- Blocking an action now blocks it in any letter case and with spaces around it. `blocked_actions=["delete"]` used to stop `delete` and let `Delete` through. The same goes for policy files, presets, the sandbox's write and delete checks, and the limits on repeated actions. An action allowlist still needs the exact name.
 - The API stores only a SHA-256 hash of each API key. It used to store the key itself, so a copy of the `users` table gave working access to every account. Existing keys keep working. To convert the ones already saved, update the API, then run `infrastructure/database/hash_api_keys.sql`. Backups and database request logs from before that can still hold the old keys: if any may have leaked, replace the keys with `POST /api/auth/refresh-key`.
 - Behind a proxy, the API counted every caller as one address, so anyone could use up the 100 requests a minute and get kill requests refused. Set `TRUST_PROXY` to the number of proxies in front of the API and each caller gets their own limit. Nothing changes until you set it.
 
