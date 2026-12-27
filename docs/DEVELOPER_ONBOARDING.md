@@ -491,7 +491,7 @@ pytest --cov=runtime_fence --cov-report=html tests/
 
 ### Contact
 
-- **Security Issues**: security@runtimefence.com
+- **Security Issues**: [Report privately on GitHub](https://github.com/RunTimeAdmin/runtime-fence-ai/security/advisories/new)
 - **General Questions**: GitHub Discussions
 
 ---

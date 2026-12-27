@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability, please email security@runtimefence.com
+If you discover a security vulnerability, [report it privately on GitHub](https://github.com/RunTimeAdmin/runtime-fence-ai/security/advisories/new).
 
 Do NOT create a public GitHub issue for security vulnerabilities.
 

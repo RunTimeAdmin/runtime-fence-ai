@@ -415,14 +415,12 @@ Upgrade at any time; changes apply immediately.
 
 **Q: Can I get a refund?**
 
-A: Yes. 14-day money-back guarantee on all subscription tiers. Contact support@runtimefence.com.
+A: There is nothing to refund yet. Paid plans aren't on sale.
 
 ---
 
 ## Still Need Help?
 
-- **Discord:** [discord.gg/killswitch](https://discord.gg/killswitch)
-- **Email:** support@runtimefence.com
 - **GitHub Issues:** [Create an issue](https://github.com/RunTimeAdmin/runtime-fence-ai/issues)
 
 ---

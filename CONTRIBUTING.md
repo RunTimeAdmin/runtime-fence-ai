@@ -73,7 +73,7 @@ pytest packages/python
 
 ## Security
 
-If you find a security vulnerability, please email security@runtimefence.com instead of creating a public issue.
+If you find a security vulnerability, [report it privately on GitHub](https://github.com/RunTimeAdmin/runtime-fence-ai/security/advisories/new) instead of creating a public issue.
 
 ## Questions?
 
