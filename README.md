@@ -1,10 +1,10 @@
 # Runtime Fence
 
-[![CI](https://github.com/RunTimeAdmin/runtime-fence-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/RunTimeAdmin/runtime-fence-ai/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/) [![PyPI](https://img.shields.io/badge/pypi-runtime--fence-blue)](https://pypi.org/project/runtime-fence/)
+[![CI](https://github.com/RunTimeAdmin/runtime-fence-ai/actions/workflows/python.yml/badge.svg)](https://github.com/RunTimeAdmin/runtime-fence-ai/actions/workflows/python.yml) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/) [![PyPI](https://img.shields.io/badge/pypi-runtime--fence-blue)](https://pypi.org/project/runtime-fence/)
 
 Checks each action your AI agent is about to take (the action, its target, any money it spends) against your rules before the action runs, with no model call. A critical-risk action trips the kill switch, and from then on every action is refused until you reset it.
 
-Prompt and output filters decide what a model may say. Runtime Fence sits in front of the agent's tools and decides what the agent may do. With `offline_mode=True` it scores each call locally from your block lists and spending limit, logs it, and answers allowed or blocked with the reasons. Tested with `pip install runtime-fence` (1.0.0):
+Prompt and output filters decide what a model may say. Runtime Fence sits in front of the agent's tools and decides what the agent may do. It scores each call locally from your block lists, spending limit and policy file, logs it, and answers allowed or blocked with the reasons.
 
 ```python
 from runtime_fence import RuntimeFence, FenceConfig
@@ -13,18 +13,19 @@ fence = RuntimeFence(FenceConfig(
     agent_id="my-agent",
     blocked_actions=["delete"],
     blocked_targets=[".env"],
-    offline_mode=True,
 ))
 
-fence.validate("delete", ".env")     # allowed=False, risk_score=100, and the fence kills itself
+fence.validate("delete", ".env")     # allowed=False, risk_score=90, and the fence kills itself
 fence.validate("read", "notes.txt")  # allowed=False: "Agent has been killed - all actions blocked"
-fence.reset()
+fence.reset(reason="checked the logs")
 fence.validate("read", "notes.txt")  # allowed=True, risk_score=0
 ```
 
-Set the threshold before you rely on a single rule. A blocked action or a blocked target adds 50 to the risk score, and an over-limit spend adds 40. The default `risk_threshold` is `RiskLevel.HIGH` (70), so one match alone comes back `allowed=True` with its reason attached. `RiskLevel.MEDIUM` blocks a single blocked action or target, and `RiskLevel.LOW` also blocks an over-limit spend.
+A blocked action, a blocked target or an over-limit spend is always refused, whatever `risk_threshold` is set to. The threshold decides how much risk is too much for everything else, such as a shell command or an absolute file path.
 
-The PyPI package (1.0.0) also keeps a log of every call and has email and SMS alerts, a system tray app and the `fence` CLI, where `fence scan` matches running processes against a list of known agent names. The repo is at 1.1.0 and adds modules that are not on PyPI yet, in [`packages/python/runtime_fence/`](packages/python/runtime_fence/): an escalating process kill (SIGTERM, then SIGKILL, across the process tree), a network cut through iptables, pf or the Windows firewall, YAML policy files and regex prompt-injection checks. A LangChain callback that runs every tool call through the fence is in [`packages/python/langchain_integration.py`](packages/python/langchain_integration.py).
+**PyPI still has 1.0.0.** This page describes 1.2.0, which you can install from the repo until it is published. 1.2.0 adds YAML policy files, presets, prompt-injection checks, a dry-run sandbox for paths, URLs and commands, a process kill that escalates from SIGTERM to SIGKILL, and a network cut through iptables, pf or the Windows firewall. See the [changelog](CHANGELOG.md).
+
+The fence runs inside your agent's Python process. It stops an agent that calls its tools through the fence. It can't contain one that runs arbitrary code in the same process, because that code can switch the fence off. Use a container or a separate user account for that.
 
 ```bash
 pip install runtime-fence
@@ -51,7 +52,6 @@ fence test
 - **🔒 Runtime Fence** - Real-time action validation and monitoring
 - **☠️ Kill Switch** - SIGTERM → SIGKILL emergency termination
 - **📝 Audit Logging** - Complete cryptographic audit trail
-- **⚡ Sub-Second Response** - Kill signals under 100ms
 - **🛡️ Offline Mode** - Works without external dependencies
 - **🎯 Risk Scoring** - Automatic threat assessment (0-100)
 
@@ -64,24 +64,9 @@ cd packages/python
 python freeze_hashes.py > runtime_fence/_frozen_hashes.py
 ```
 
-This generates `_frozen_hashes.py` containing SHA-256 hashes of all 9 security modules. At runtime, `bypass_protection.py` compares live file hashes against frozen values — any mismatch triggers a tamper alert.
+This generates `_frozen_hashes.py` containing SHA-256 hashes of every module in the package. At runtime, `bypass_protection.py` compares live file hashes against frozen values — any mismatch triggers a tamper alert.
 
-**CI/CD Integration:**
-
-Add to your build pipeline (after tests pass, before packaging):
-
-```yaml
-# GitHub Actions example
-- name: Freeze security hashes
-  run: |
-    cd packages/python
-    python freeze_hashes.py > runtime_fence/_frozen_hashes.py
-    
-- name: Verify frozen hashes
-  run: python -c "from runtime_fence._frozen_hashes import FROZEN_HASHES; print(f'{len(FROZEN_HASHES)} modules frozen')"
-```
-
-> **Important:** Re-run `freeze_hashes.py` after any change to security modules. Without frozen hashes, tamper detection falls back to runtime-computed hashes with a warning log.
+> **Important:** Re-run `freeze_hashes.py` after any change to those modules. A test fails if the hashes are stale.
 
 ---
 
@@ -140,6 +125,13 @@ call_external_api({"key": "value"})
 ---
 
 ## 🖥️ Desktop App (System Tray)
+
+```bash
+pip install runtime-fence[desktop]
+fence start
+```
+
+Or use the installer scripts in `packages/python`.
 
 ### Windows
 
@@ -252,12 +244,10 @@ fence = RuntimeFence(FenceConfig(
 **Any LangChain agent with tools**  
 **Full integration example:** See [langchain_integration.py](packages/python/langchain_integration.py)  
 ```python
-from langchain_integration import create_fenced_agent, Preset
+from langchain_integration import wrap_tools_with_fence
 
-agent = create_fenced_agent(
-    preset=Preset.CODING_ASSISTANT,
-    agent_id="langchain-coder"
-)
+# A refused tool call raises PermissionError and the tool does not run
+tools = wrap_tools_with_fence(tools, fence)
 ```
 
 ---
@@ -312,13 +302,13 @@ print(result.reasons)      # ["Action 'delete' is blocked"]
 # Kill switch
 fence.kill("Emergency stop")
 
-# Resume operations
-fence.resume()
+# Resume operations (the reason is required)
+fence.reset(reason="checked the logs")
 
 # Get status
 status = fence.get_status()
-print(status.is_killed)    # True/False
-print(status.total_validations)  # Count
+print(status["killed"])         # True/False
+print(status["actions_logged"])  # Count
 ```
 
 ### CLI Commands
@@ -345,6 +335,25 @@ FENCE_AGENT_ID=my-agent
 FENCE_LOG_LEVEL=INFO  # DEBUG, INFO, WARNING, ERROR
 ```
 
+### Presets and Policy Files
+
+```python
+fence = RuntimeFence(FenceConfig(agent_id="my-agent", preset="coding-assistant"))
+fence = RuntimeFence(FenceConfig(agent_id="my-agent", policy_path="fence_policy.yaml"))
+```
+
+Presets: `coding-assistant`, `data-analyst`, `trading-bot`, `devops-agent`, `research-agent`, `customer-support`. Some of them limit working hours (UTC) and the time between actions, so read [`rule_packs.py`](packages/python/runtime_fence/rule_packs.py) before you pick one.
+
+Policy files need `pip install runtime-fence[policy]`. Start from [`fence_policy.example.yaml`](packages/python/fence_policy.example.yaml). A policy that is missing, broken or has a misspelled key stops the fence from starting. A policy file replaces a preset.
+
+Entries in `blocked_targets` match anywhere in the target and ignore case. They can be plain text (`production`), globs (`*.pem`) or regexes (`re:^db-\d+$`). Entries in `allowed_targets` have to match the whole target, and `*` in a URL's host can't reach into its path.
+
+Daily and weekly spending totals, `total_spent` and the killed state are kept in memory and start again when the process does.
+
+### Remote API
+
+The fence works offline unless you set `api_key` or `api_url`. With either one set, every call also asks that server, and an error or a refusal from it blocks the action. `fail_mode` can change what an error does.
+
 ### Configuration via Code
 
 ```python
@@ -356,8 +365,7 @@ config = FenceConfig(
     blocked_targets=[".env", "production"],
     spending_limit=100.0,
     risk_threshold=RiskLevel.MEDIUM,  # LOW, MEDIUM, HIGH, CRITICAL
-    auto_kill_on_critical=True,
-    offline_mode=True
+    auto_kill_on_critical=True
 )
 
 fence = RuntimeFence(config)
@@ -373,10 +381,10 @@ git clone https://github.com/RunTimeAdmin/runtime-fence-ai.git
 cd runtime-fence-ai/packages/python
 
 # Install in development mode
-pip install -e .
+pip install -e ".[dev,policy,langchain]"
 
 # Run tests
-fence test
+pytest
 ```
 
 For detailed integration guides, see:
@@ -392,7 +400,7 @@ For detailed integration guides, see:
 runtime-fence-ai/
 ├── packages/
 │   └── python/              # Runtime Fence Python package
-│       ├── runtime_fence.py # Core safety engine
+│       ├── runtime_fence/   # Core safety engine (core.py) and security modules
 │       ├── cli.py           # Command-line interface
 │       └── langchain_integration.py  # LangChain helpers
 ├── docs/                    # Integration guides
@@ -466,7 +474,7 @@ fence = RuntimeFence(FenceConfig(
 ))
 
 result = fence.validate("modify_self", "autogpt_config.json")
-# Returns: {"allowed": False, "risk_score": 85, "reasons": ["Action 'modify_self' is blocked"]}
+# Returns: {"allowed": False, "risk_score": 50, "reasons": ["Action 'modify_self' is blocked"]}
 ```
 
 ### Block Data Agents from Exporting PII
@@ -478,13 +486,13 @@ fence = RuntimeFence(FenceConfig(
 ))
 
 result = fence.validate("export", "customer_emails.csv")
-# Returns: {"allowed": False, "reasons": ["Target 'customer_emails' is blocked"]}
+# Returns: {"allowed": False, "reasons": ["Target 'customer_emails.csv' is blocked"]}
 ```
 
 ### Emergency Stop ANY Agent
 ```python
 fence.kill("Suspicious behavior detected")
-# All agent operations halted immediately across ALL agents
+# This fence refuses every action until reset()
 ```
 
 ---

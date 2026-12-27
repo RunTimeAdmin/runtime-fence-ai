@@ -78,8 +78,8 @@ This document provides a comprehensive overview of the Runtime Fence ecosystem d
 ```bash
 git clone https://github.com/RunTimeAdmin/ai-agent-killswitch.git
 cd ai-agent-killswitch
-pip install -r requirements.txt
-pytest tests/  # All 82 tests passing
+pip install -e "packages/python[dev,policy,langchain]"
+pytest packages/python
 ```
 
 ---

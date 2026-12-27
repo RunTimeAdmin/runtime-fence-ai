@@ -13,13 +13,14 @@ blocked_actions:
   - code_execution
   - system_command
 
-# Targets blocked for ALL agents (regex patterns)
+# Targets blocked for ALL agents: plain text, globs, or
+# regexes starting with re:
 blocked_targets:
   - "/etc/shadow"
   - "/etc/passwd"
   - "*.pem"
   - "*.key"
-  - "s3://.*"
+  - "s3://*"
 
 # Module configuration
 modules:
@@ -28,7 +29,7 @@ modules:
   sliding_window: true
   prompt_guard: true
 
-# Global spending limits
+# Global spending limits, counted in memory since the process started
 spending:
   max_per_action: 100.00
   max_daily: 1000.00

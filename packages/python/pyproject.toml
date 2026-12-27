@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "runtime-fence"
-version = "1.1.0"
+version = "1.2.0"
 description = "AI Agent Safety Control - Kill switch and guardrails for AI agents"
 readme = "README.md"
 license = {text = "MIT"}
@@ -38,11 +38,17 @@ requires-python = ">=3.10"
 dependencies = [
     "requests>=2.28.0",
     "psutil>=5.9.0",
-    "pystray>=0.19.0",
-    "Pillow>=9.0.0"
+    "tzdata; platform_system == 'Windows'"
 ]
 
 [project.optional-dependencies]
+desktop = [
+    "pystray>=0.19.0",
+    "Pillow>=9.0.0"
+]
+langchain = [
+    "langchain-core>=0.3.0"
+]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
@@ -66,7 +72,7 @@ policy = [
 ]
 llm-judge = ["anthropic>=0.20.0", "openai>=1.0.0"]
 all = [
-    "runtime-fence[dev,alerts,embeddings,spiffe,distributed,policy,llm-judge]"
+    "runtime-fence[dev,desktop,langchain,alerts,embeddings,spiffe,distributed,policy,llm-judge]"
 ]
 
 [project.urls]
@@ -83,7 +89,7 @@ runtime-fence = "cli:main"
 fence-tray = "fence_tray:main"
 
 [tool.setuptools]
-py-modules = ["runtime_fence", "cli", "alerts", "agent_scanner", "fence_proxy", "fence_tray", "safe_resume"]
+py-modules = ["cli", "alerts", "agent_scanner", "fence_proxy", "fence_tray", "safe_resume", "langchain_integration"]
 
 [tool.setuptools.packages.find]
 where = ["."]

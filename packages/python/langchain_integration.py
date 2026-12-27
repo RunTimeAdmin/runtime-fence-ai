@@ -1,11 +1,12 @@
 """
-LangChain Integration for $KILLSWITCH Runtime Fence
+LangChain Integration for Runtime Fence
 
 This module provides seamless integration between LangChain agents and Runtime Fence,
 allowing you to add safety controls to any LangChain application.
 
 Installation:
-    pip install runtime-fence langchain
+    pip install runtime-fence[langchain]
+    pip install langchain-classic  # only for FencedLangChainAgent
 
 Basic Usage:
     from runtime_fence import RuntimeFence, FenceConfig
@@ -15,55 +16,75 @@ Basic Usage:
     agent = FencedLangChainAgent(fence=fence, llm=your_llm, tools=your_tools)
 """
 
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 from runtime_fence import RuntimeFence, FenceConfig, RiskLevel
+import inspect
 import logging
 
 try:
+    from langchain_core.callbacks import BaseCallbackHandler
+    from langchain_core.language_models import BaseLanguageModel
+    from langchain_core.tools import BaseTool
     from pydantic import PrivateAttr
-    PYDANTIC_AVAILABLE = True
-except ImportError:
-    PYDANTIC_AVAILABLE = False
+except ImportError as e:
+    raise ImportError(
+        "LangChain support needs: pip install runtime-fence[langchain]"
+    ) from e
 
 logger = logging.getLogger(__name__)
 
-try:
-    from langchain.agents import AgentExecutor, create_react_agent
-    from langchain.tools import BaseTool, Tool
-    from langchain.callbacks.base import BaseCallbackHandler
-    from langchain_core.language_models import BaseLanguageModel
-    LANGCHAIN_AVAILABLE = True
-except ImportError:
-    LANGCHAIN_AVAILABLE = False
-    logger.warning("LangChain not installed. Install with: pip install langchain")
+
+def _strings(value: Any) -> List[str]:
+    """Every value inside a tool's arguments, as text."""
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, (list, tuple, set)):
+        return [s for v in value for s in _strings(v)]
+    return [str(value)]
+
+
+def _check(fence: RuntimeFence, tool_name: str, tool_input: Any) -> None:
+    """Raise PermissionError if the fence refuses this tool call.
+
+    Each argument is a target of its own, so with an allowlist every argument
+    must be on it. An argument called "amount" counts as money.
+    """
+    amount = tool_input.get("amount") if isinstance(tool_input, dict) else None
+    try:
+        amount = float(amount or 0)
+    except (TypeError, ValueError):
+        amount = float("nan")  # which the fence refuses
+    result = fence.validate(
+        action=tool_name,
+        target=_strings(tool_input),
+        amount=amount,
+        context={"full_input": str(tool_input)}
+    )
+    if not result.allowed:
+        error_msg = f"Runtime Fence blocked tool '{tool_name}': {', '.join(result.reasons)}"
+        logger.warning(error_msg)
+        raise PermissionError(error_msg)
 
 
 class FenceCallbackHandler(BaseCallbackHandler):
-    """LangChain callback that validates actions through Runtime Fence."""
+    """LangChain callback that validates actions through Runtime Fence.
+
+    It sees only the arguments the model sent. wrap_tools_with_fence() also
+    sees the ones a tool fills in from its defaults.
+    """
+
+    # Without this LangChain logs the PermissionError and runs the tool anyway
+    raise_error = True
     
     def __init__(self, fence: RuntimeFence):
         self.fence = fence
         self.current_tool = None
         
-    def on_tool_start(self, serialized: Dict[str, Any], input_str: str, **kwargs):
+    def on_tool_start(self, serialized: Dict[str, Any], input_str: str, *, inputs: Optional[Dict[str, Any]] = None, **kwargs):
         """Called when a tool is about to execute."""
         tool_name = serialized.get("name", "unknown_tool")
         
-        # Validate through fence
-        result = self.fence.validate(
-            action=tool_name,
-            target=input_str[:100],  # First 100 chars as target identifier
-            context={"full_input": input_str}
-        )
-        
-        if not result.allowed:
-            error_msg = f"Runtime Fence blocked tool '{tool_name}': {', '.join(result.reasons)}"
-            logger.warning(error_msg)
-            raise PermissionError(error_msg)
-        
-        if result.risk_level == RiskLevel.HIGH:
-            logger.warning(f"High-risk tool execution: {tool_name} (score: {result.risk_score})")
-        
+        _check(self.fence, tool_name, inputs or input_str)
         self.current_tool = tool_name
         
     def on_tool_end(self, output: str, **kwargs):
@@ -82,32 +103,33 @@ class FencedTool(BaseTool):
     
     name: str
     description: str
-    func: callable
-    # Validation is performed via the callback handler, not the tool wrapper,
-    # to avoid double-validation. The tool wrapper delegates to the callback.
+    func: Callable
     _fence: RuntimeFence = PrivateAttr()
     
     def __init__(self, fence: RuntimeFence, **kwargs):
         super().__init__(**kwargs)
         self._fence = fence
     
-    def _run(self, query: str) -> str:
-        """Execute the tool through the fence."""
-        # Validation is performed via the callback handler, not here,
-        # to avoid double-validation when using FencedLangChainAgent.
-        # The callback handler validates before tool execution.
-        
-        # Execute original function
+    def _run(self, *args, **kwargs) -> Any:
+        """Validate the call, then run the original tool."""
         try:
-            return self.func(query)
+            bound = inspect.signature(self.func).bind(*args, **kwargs)
+            bound.apply_defaults()
+            tool_input = dict(bound.arguments)
+        except (TypeError, ValueError):  # no signature, or a bad call
+            tool_input = {**dict(enumerate(args)), **kwargs}
+        # Lift what a **kwargs parameter collected, so "amount" is seen
+        _check(self._fence, self.name, {**tool_input, **kwargs})
+        try:
+            return self.func(*args, **kwargs)
         except Exception as e:
             logger.error(f"Tool execution failed: {e}")
             return f"Error: {str(e)}"
-    
-    async def _arun(self, query: str) -> str:
+
+    async def _arun(self, *args, **kwargs) -> Any:
         """Async version."""
         # For now, just call the sync version
-        return self._run(query)
+        return self._run(*args, **kwargs)
 
 
 def wrap_tools_with_fence(tools: List[BaseTool], fence: RuntimeFence) -> List[FencedTool]:
@@ -121,16 +143,14 @@ def wrap_tools_with_fence(tools: List[BaseTool], fence: RuntimeFence) -> List[Fe
     Returns:
         List of fenced tools
     """
-    if not LANGCHAIN_AVAILABLE:
-        raise ImportError("LangChain not installed. Install with: pip install langchain")
-    
     fenced_tools = []
     for tool in tools:
         fenced_tool = FencedTool(
             fence=fence,
             name=tool.name,
             description=tool.description,
-            func=tool.func if hasattr(tool, 'func') else tool._run
+            func=getattr(tool, 'func', None) or tool._run,
+            args_schema=tool.args_schema
         )
         fenced_tools.append(fenced_tool)
     
@@ -162,29 +182,25 @@ class FencedLangChainAgent:
             agent_kwargs: Arguments for agent creation
             executor_kwargs: Arguments for agent executor
         """
-        if not LANGCHAIN_AVAILABLE:
-            raise ImportError("LangChain not installed. Install with: pip install langchain")
-        
+        # AgentExecutor moved to langchain-classic in LangChain 1.0
+        try:
+            from langchain_classic import hub
+            from langchain_classic.agents import AgentExecutor, create_react_agent
+        except ImportError:
+            from langchain import hub
+            from langchain.agents import AgentExecutor, create_react_agent
+
         self.fence = fence
         self.llm = llm
         
         # Wrap tools with fence
         self.fenced_tools = wrap_tools_with_fence(tools, fence)
         
-        # Create callback handler
-        self.fence_callback = FenceCallbackHandler(fence)
-        
         # Create agent
         agent_kwargs = agent_kwargs or {}
         executor_kwargs = executor_kwargs or {}
         
-        # Add fence callback to executor
-        callbacks = executor_kwargs.get('callbacks', [])
-        callbacks.append(self.fence_callback)
-        executor_kwargs['callbacks'] = callbacks
-        
         # Create React agent
-        from langchain import hub
         prompt = hub.pull("hwchase17/react")
         
         agent = create_react_agent(llm, self.fenced_tools, prompt)
@@ -265,11 +281,6 @@ def create_safe_web_agent(llm: 'BaseLanguageModel', tools: List[BaseTool]) -> Fe
 if __name__ == "__main__":
     print("LangChain + Runtime Fence Integration Example")
     print("=" * 50)
-    
-    if not LANGCHAIN_AVAILABLE:
-        print("ERROR: LangChain not installed!")
-        print("Install with: pip install langchain langchain-openai")
-        exit(1)
     
     # Example: Create a safe coding agent
     print("\nExample: Safe Coding Agent")

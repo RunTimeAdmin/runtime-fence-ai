@@ -16,7 +16,6 @@ from urllib.parse import urlparse
 from typing import Dict, Set
 import logging
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 logger = logging.getLogger("fence_proxy")
 
 # Known AI agent signatures (process names, API endpoints)
@@ -418,6 +417,7 @@ def configure_system_proxy(enable: bool = True, port: int = 8888):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
     print("""
     ╔══════════════════════════════════════════════════════════════╗
     ║           RUNTIME FENCE - AUTO PROXY                         ║

@@ -12,7 +12,6 @@ from typing import Dict, List, Set
 from dataclasses import dataclass
 import logging
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 logger = logging.getLogger("agent_scanner")
 
 
@@ -231,6 +230,7 @@ def on_agent_detected(agent: DetectedAgent):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
     print("""
     ╔══════════════════════════════════════════════════════════════╗
     ║           RUNTIME FENCE - AGENT SCANNER                      ║

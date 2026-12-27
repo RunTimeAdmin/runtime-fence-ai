@@ -3,6 +3,15 @@
 Security hardening modules for runtime protection of AI agents.
 """
 
+from .core import (
+    RuntimeFence,
+    FenceConfig,
+    FencedAgent,
+    ActionResult,
+    RiskLevel,
+    KillPropagationClient,
+    create_fence,
+)
 from .bypass_protection import (
     IntegrityVerifier,
     BypassProtection,
@@ -138,9 +147,17 @@ try:
 except ImportError:
     pass
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 __all__ = [
+    # Core
+    "RuntimeFence",
+    "FenceConfig",
+    "FencedAgent",
+    "ActionResult",
+    "RiskLevel",
+    "KillPropagationClient",
+    "create_fence",
     # Bypass Protection
     "IntegrityVerifier",
     "BypassProtection",

@@ -245,17 +245,11 @@ def _compute_critical_hashes() -> dict:
     
     hashes = {}
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    critical_files = [
-        'runtime_fence.py',
-        'hard_kill.py', 
-        'network_kill.py',
-        'bypass_protection.py',
-        'fail_mode.py',
-        'intent_analyzer.py',
-        'behavioral_thresholds.py',
-        'task_adherence.py',
-        'sliding_window.py',
-    ]
+    # Every module, since a change to any of them can switch a rule off
+    critical_files = sorted(
+        f for f in os.listdir(base_dir)
+        if f.endswith('.py') and f != '_frozen_hashes.py'
+    )
     for fname in critical_files:
         fpath = os.path.join(base_dir, fname)
         if os.path.exists(fpath):
@@ -373,8 +367,15 @@ class IntegrityVerifier:
         
         try:
             # Get expected hashes
-            if use_embedded and EMBEDDED_CRITICAL_HASHES:
+            # The embedded hashes cover this package only, keyed by file name
+            base_dir = self._package_path.parent
+            if (
+                use_embedded
+                and EMBEDDED_CRITICAL_HASHES
+                and self.package_name == "runtime_fence"
+            ):
                 expected_hashes = EMBEDDED_CRITICAL_HASHES
+                base_dir = self._package_path
             else:
                 expected_hashes = self.manifest.get_all_hashes()
             
@@ -385,7 +386,7 @@ class IntegrityVerifier:
             
             # Verify each file
             for relative_path, expected_hash in expected_hashes.items():
-                filepath = self._package_path.parent / relative_path
+                filepath = base_dir / relative_path
                 
                 if not filepath.exists():
                     files_failed.append(f"{relative_path} (MISSING)")

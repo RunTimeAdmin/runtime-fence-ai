@@ -9,6 +9,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `validate()` now blocks a blocked action, a blocked target, a policy block or allowlist miss, and a spend over the limit on every `risk_threshold`. Before, one blocked action (risk 50) or an over-limit spend (risk 40) came back `allowed=True` on the default HIGH threshold. Risk scores are unchanged.
+- `from runtime_fence import RuntimeFence` works in an installed package. The `runtime_fence/` folder used to hide `runtime_fence.py`, so the import failed in 1.1.0. The engine is now `runtime_fence/core.py`.
+- The LangChain callback stops a refused tool. LangChain used to log the exception and run the tool anyway. `wrap_tools_with_fence()` now checks each call itself, and the whole tool input is checked instead of the first 100 characters.
+- An API error (401, 500) or any answer other than `allowed: true` blocks the action. They used to come back as allowed.
+- Presets apply. They were always replaced by an empty policy.
+- `allowed_actions`, `allowed_targets`, `spending`, `max_risk_score` and `default_risk_threshold` in a policy are enforced. They were parsed and ignored.
+- Per-agent policy rules apply to the fence's own `agent_id`.
+- `allowed_domains` blocks other domains. It only added 60 to the risk score, under the default threshold. `blocked_domains` covers subdomains and ignores case.
+- Working hours and cooldowns from the config, the policy and the agent's own rules all apply. One used to replace the others.
+- LangChain tools count against `spending_limit` through their `amount` argument, and each argument is checked as its own target.
+- A kill that arrives while an action is being checked stops that action, and threads can't overspend between them.
+- An error inside a behavioral, exfiltration, intent or sliding-window check blocks the action.
+- Policy patterns such as `*.pem` and `C:\Windows\*` match. They used to raise `re.error`.
+- Benign actions no longer start at risk 50.
+- A critical-risk action caught by the prompt guard, LLM judge or sandbox trips the kill switch, as documented.
+- Negative and NaN amounts are refused. `wrap_function` counts default and string amounts.
+- `kill()` makes no network call offline, and sends the API key when online.
+- `verify_self()` and `IntegrityVerifier` pass on a clean install, and cover every module in the package.
+- Every decision is in `action_log`, including sandbox, prompt, time and rate-limit blocks.
+- `enable_llm_judge` works with `enable_prompt_guard=False`.
+- `validate()` no longer waits for a disk flush on every call.
+
+### Changed
+- `offline_mode` defaults to on unless `api_key` or `api_url` is set.
+- A missing or invalid policy file, an unknown policy key, a bad time zone or an unknown preset raises at startup.
+- `blocked_targets` in `FenceConfig` takes globs and regexes and ignores case. Start a pattern with `re:` to make it a regex.
+- A spending limit of 0 in a policy means spend nothing. Leave the key out for no limit.
+- `pystray` and `Pillow` moved to the `desktop` extra. The tray app needs `pip install runtime-fence[desktop]`.
+- `action_log` keeps the last 10,000 results.
+- Importing the library no longer configures the root logger.
+
+### Removed
+- The top-level `python/` folder (a copy of the package modules) and `requirements.txt` (nothing used it).
 
 ## [1.2.0] - 2025-04-16
 

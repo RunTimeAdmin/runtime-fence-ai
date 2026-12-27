@@ -9,7 +9,6 @@ from typing import Dict, Optional, Callable
 from dataclasses import dataclass
 from enum import Enum
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("fence_resume")
 
 

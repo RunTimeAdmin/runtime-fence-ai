@@ -8,13 +8,27 @@ import json
 import time
 import logging
 import inspect
+import math
 import threading
 import requests
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Sequence, Union
 from functools import wraps
 from dataclasses import dataclass, field
 from enum import Enum
-from collections import defaultdict
+from collections import defaultdict, deque
+
+from .action_sandbox import ActionSandbox
+from .behavioral_thresholds import BehavioralThresholds, ExfiltrationDetector
+from .fail_mode import FailModeHandler, FailModeConfig, FailMode
+from .intent_analyzer import IntentAnalyzer
+from .llm_judge import LLMJudge
+from .policy_loader import (
+    allowlist_match, blocklist_match, check_pattern, load_policy
+)
+from .prompt_guard import PromptGuard
+from .rule_packs import PRESETS, get_preset
+from .sliding_window import SlidingWindowDetector
+from .time_controls import TimeEnforcer
 
 
 class _RateLimiter:
@@ -35,122 +49,9 @@ class _RateLimiter:
         return True
 
 
-# Fail-mode integration
-try:
-    from .fail_mode import FailModeHandler, FailModeConfig, FailMode
-    FAIL_MODE_AVAILABLE = True
-except ImportError:
-    try:
-        from fail_mode import FailModeHandler, FailModeConfig, FailMode
-        FAIL_MODE_AVAILABLE = True
-    except ImportError:
-        FAIL_MODE_AVAILABLE = False
-
-# Behavioral thresholds integration
-try:
-    from .behavioral_thresholds import (
-        BehavioralThresholds, ExfiltrationDetector
-    )
-    BEHAVIORAL_AVAILABLE = True
-except ImportError:
-    try:
-        from behavioral_thresholds import (
-            BehavioralThresholds, ExfiltrationDetector
-        )
-        BEHAVIORAL_AVAILABLE = True
-    except ImportError:
-        BEHAVIORAL_AVAILABLE = False
-
-# Intent analyzer integration
-try:
-    from .intent_analyzer import IntentAnalyzer
-    INTENT_AVAILABLE = True
-except ImportError:
-    try:
-        from intent_analyzer import IntentAnalyzer
-        INTENT_AVAILABLE = True
-    except ImportError:
-        INTENT_AVAILABLE = False
-
-# Sliding window detector integration
-try:
-    from .sliding_window import SlidingWindowDetector
-    SLIDING_WINDOW_AVAILABLE = True
-except ImportError:
-    try:
-        from sliding_window import SlidingWindowDetector
-        SLIDING_WINDOW_AVAILABLE = True
-    except ImportError:
-        SLIDING_WINDOW_AVAILABLE = False
-
-# Policy-as-code integration
-try:
-    from .policy_loader import load_policy
-    POLICY_AVAILABLE = True
-except ImportError:
-    try:
-        from policy_loader import load_policy
-        POLICY_AVAILABLE = True
-    except ImportError:
-        POLICY_AVAILABLE = False
-
-# Time-bound access controls
-try:
-    from .time_controls import TimeEnforcer
-    TIME_CONTROLS_AVAILABLE = True
-except ImportError:
-    try:
-        from time_controls import TimeEnforcer
-        TIME_CONTROLS_AVAILABLE = True
-    except ImportError:
-        TIME_CONTROLS_AVAILABLE = False
-
-# Prompt injection detection
-try:
-    from .prompt_guard import PromptGuard
-    PROMPT_GUARD_AVAILABLE = True
-except ImportError:
-    try:
-        from prompt_guard import PromptGuard
-        PROMPT_GUARD_AVAILABLE = True
-    except ImportError:
-        PROMPT_GUARD_AVAILABLE = False
-
-# LLM-as-Judge threat classification
-try:
-    from .llm_judge import LLMJudge
-    LLM_JUDGE_AVAILABLE = True
-except ImportError:
-    try:
-        from llm_judge import LLMJudge
-        LLM_JUDGE_AVAILABLE = True
-    except ImportError:
-        LLM_JUDGE_AVAILABLE = False
-
-# Action simulation sandbox
-try:
-    from .action_sandbox import ActionSandbox
-    SANDBOX_AVAILABLE = True
-except ImportError:
-    try:
-        from action_sandbox import ActionSandbox
-        SANDBOX_AVAILABLE = True
-    except ImportError:
-        SANDBOX_AVAILABLE = False
-
-# Preset security rule packs
-try:
-    from .rule_packs import get_preset as _get_preset
-    PRESETS_AVAILABLE = True
-except ImportError:
-    try:
-        from rule_packs import get_preset as _get_preset
-        PRESETS_AVAILABLE = True
-    except ImportError:
-        PRESETS_AVAILABLE = False
-
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("runtime_fence")
+
+DEFAULT_API_URL = "http://localhost:3001"
 
 
 class RiskLevel(Enum):
@@ -276,7 +177,7 @@ class KillPropagationClient:
 class FenceConfig:
     """Configuration for the Runtime Fence wrapper."""
     agent_id: str
-    api_url: str = "http://localhost:3001"
+    api_url: str = DEFAULT_API_URL
     api_key: Optional[str] = None
     spending_limit: float = 1000.0
     blocked_actions: list = field(default_factory=list)
@@ -284,7 +185,9 @@ class FenceConfig:
     risk_threshold: RiskLevel = RiskLevel.HIGH
     auto_kill_on_critical: bool = True
     log_all_actions: bool = True
-    offline_mode: bool = False  # Skip API calls, local validation only
+    # Skip API calls, local validation only. None means offline unless an
+    # api_key or a non-default api_url is set.
+    offline_mode: Optional[bool] = None
     reset_token: str = ""  # Optional token required for reset() authorization
     fail_mode: str = "closed"  # "closed", "cached", or "open"
     # Security module toggles
@@ -317,6 +220,12 @@ class FenceConfig:
     blocked_domains: list = None
     max_data_bytes: int = 10_000_000
 
+    def __post_init__(self):
+        if self.offline_mode is None:
+            self.offline_mode = (
+                not self.api_key and self.api_url == DEFAULT_API_URL
+            )
+
 
 @dataclass
 class ActionResult:
@@ -339,25 +248,29 @@ class RuntimeFence:
     def __init__(self, config: FenceConfig):
         self.config = config
         self.killed = False
-        self.action_log: list[ActionResult] = []
+        self.action_log: deque[ActionResult] = deque(maxlen=10_000)
         self.total_spent = 0.0
-        self._policy = None
+        # shortcut: spend history is in memory, so max_daily and max_weekly
+        # restart with the process. Persist it before relying on them across
+        # restarts.
+        self._spend_log: list[tuple[float, str, float]] = []
+        self._spend_lock = threading.Lock()
+        for pattern in config.blocked_targets:
+            check_pattern(pattern)
+        self._policy = self._load_policy()
+        self._apply_policy()
         logger.info(f"Runtime Fence initialized for agent: {config.agent_id}")
         
-        # Initialize fail-mode handler if available
-        if FAIL_MODE_AVAILABLE:
-            mode_map = {
-                "closed": FailMode.CLOSED,
-                "cached": FailMode.CACHED,
-                "open": FailMode.OPEN
-            }
-            fm_config = FailModeConfig(
-                mode=mode_map.get(config.fail_mode.lower(), FailMode.CLOSED),
-                cache_ttl_seconds=300,
-            )
-            self._fail_handler = FailModeHandler(fm_config)
-        else:
-            self._fail_handler = None
+        # Initialize fail-mode handler
+        mode_map = {
+            "closed": FailMode.CLOSED,
+            "cached": FailMode.CACHED,
+            "open": FailMode.OPEN
+        }
+        self._fail_handler = FailModeHandler(FailModeConfig(
+            mode=mode_map.get(config.fail_mode.lower(), FailMode.CLOSED),
+            cache_ttl_seconds=300,
+        ))
 
         # Initialize security modules
         self._behavioral = None
@@ -365,7 +278,7 @@ class RuntimeFence:
         self._intent_analyzer = None
         self._sliding_window = None
 
-        if self.config.enable_behavioral and BEHAVIORAL_AVAILABLE:
+        if self.config.enable_behavioral:
             try:
                 self._behavioral = BehavioralThresholds()
                 self._exfiltration = ExfiltrationDetector()
@@ -373,7 +286,7 @@ class RuntimeFence:
             except Exception as e:
                 logger.warning(f"Behavioral thresholds unavailable: {e}")
 
-        if self.config.enable_intent_analysis and INTENT_AVAILABLE:
+        if self.config.enable_intent_analysis:
             try:
                 # Local-only by default
                 self._intent_analyzer = IntentAnalyzer(use_llm=False)
@@ -381,7 +294,7 @@ class RuntimeFence:
             except Exception as e:
                 logger.warning(f"Intent analyzer unavailable: {e}")
 
-        if self.config.enable_sliding_window and SLIDING_WINDOW_AVAILABLE:
+        if self.config.enable_sliding_window:
             try:
                 self._sliding_window = SlidingWindowDetector(
                     agent_id=self.config.agent_id
@@ -392,31 +305,19 @@ class RuntimeFence:
 
         # Initialize prompt injection detection
         self._prompt_guard = None
-        if PROMPT_GUARD_AVAILABLE:
-            should_enable = self.config.enable_prompt_guard
-            custom_patterns = []
-
-            if self._policy:
-                should_enable = (
-                    should_enable
-                    and self._policy.prompt_rules_enabled
-                )
-                custom_patterns = (
-                    self._policy.custom_prompt_patterns or []
-                )
-
-            if should_enable:
-                self._prompt_guard = PromptGuard(
-                    custom_patterns=custom_patterns
-                )
-                logger.info(
-                    f"Prompt injection guard enabled "
-                    f"({len(custom_patterns)} custom patterns)"
-                )
+        if self.config.enable_prompt_guard:
+            custom_patterns = (
+                self._policy.custom_prompt_patterns if self._policy else []
+            )
+            self._prompt_guard = PromptGuard(custom_patterns=custom_patterns)
+            logger.info(
+                f"Prompt injection guard enabled "
+                f"({len(custom_patterns)} custom patterns)"
+            )
 
         # LLM-as-Judge escalation
         self._llm_judge = None
-        if LLM_JUDGE_AVAILABLE and self.config.enable_llm_judge:
+        if self.config.enable_llm_judge:
             self._llm_judge = LLMJudge(
                 provider=self.config.llm_provider,
                 model=self.config.llm_model or None,
@@ -431,7 +332,7 @@ class RuntimeFence:
 
         # Action simulation sandbox
         self._sandbox = None
-        if SANDBOX_AVAILABLE and self.config.enable_sandbox:
+        if self.config.enable_sandbox:
             self._sandbox = ActionSandbox(
                 allowed_domains=self.config.allowed_domains,
                 blocked_domains=self.config.blocked_domains,
@@ -462,7 +363,6 @@ class RuntimeFence:
                     _get_sentence_model, SENTENCE_TRANSFORMERS_AVAILABLE
                 )
                 if SENTENCE_TRANSFORMERS_AVAILABLE:
-                    import threading
                     threading.Thread(
                         target=_get_sentence_model,
                         daemon=True,
@@ -474,79 +374,30 @@ class RuntimeFence:
             except ImportError:
                 pass
 
-        # Load preset if specified (YAML policy can override preset values)
-        if PRESETS_AVAILABLE and self.config.preset:
-            preset_policy = _get_preset(self.config.preset)
-            if preset_policy:
-                self._policy = preset_policy
-                logger.info(f"Loaded preset: {self.config.preset}")
-
-        # Load YAML policy if available (overrides preset)
-        if POLICY_AVAILABLE:
-            yaml_policy = load_policy(
-                self.config.policy_path or None
-            )
-            if yaml_policy:
-                self._policy = yaml_policy
-
-        # Apply policy to config where applicable
+        # Time-bound access controls. Every one that applies must agree.
+        self._time_enforcers: list[TimeEnforcer] = []
+        if (
+            self.config.active_hours is not None
+            or self.config.active_days is not None
+            or self.config.cooldown_seconds > 0
+        ):
+            self._time_enforcers.append(TimeEnforcer(
+                active_hours=self.config.active_hours,
+                active_days=self.config.active_days,
+                tz=self.config.timezone,
+                cooldown_seconds=self.config.cooldown_seconds,
+            ))
+        self._agent_time_enforcers: dict[str, TimeEnforcer] = {}
         if self._policy:
-            p = self._policy
-            if p.blocked_actions and not self.config.blocked_actions:
-                self.config.blocked_actions = p.blocked_actions
-            if hasattr(self.config, 'enable_behavioral'):
-                self.config.enable_behavioral = p.enable_behavioral
-            if hasattr(self.config, 'enable_intent_analysis'):
-                self.config.enable_intent_analysis = (
-                    p.enable_intent_analysis
-                )
-            if hasattr(self.config, 'enable_sliding_window'):
-                self.config.enable_sliding_window = (
-                    p.enable_sliding_window
-                )
-
-        # Time-bound access controls
-        self._time_enforcer = None
-        self._agent_time_enforcers: dict = {}  # agent_id -> TimeEnforcer
-
-        if TIME_CONTROLS_AVAILABLE and self._policy:
-            # Global time controls from YAML policy
             if self._policy.time_controls:
-                self._time_enforcer = TimeEnforcer.from_policy(
-                    self._policy.time_controls
+                self._time_enforcers.append(
+                    TimeEnforcer.from_policy(self._policy.time_controls)
                 )
-                if self._time_enforcer:
-                    logger.info("Global time controls enabled")
-
-            # Per-agent time controls from YAML policy
             for agent_id, agent_policy in self._policy.agents.items():
                 if agent_policy.time_controls:
-                    enforcer = TimeEnforcer.from_policy(
-                        agent_policy.time_controls
+                    self._agent_time_enforcers[agent_id] = (
+                        TimeEnforcer.from_policy(agent_policy.time_controls)
                     )
-                    if enforcer:
-                        self._agent_time_enforcers[agent_id] = enforcer
-                        logger.info(
-                            f"Time controls enabled for"
-                            f" agent: {agent_id}"
-                        )
-
-        # Fallback: direct FenceConfig time controls (no YAML)
-        if TIME_CONTROLS_AVAILABLE and not self._time_enforcer:
-            if (
-                self.config.active_hours
-                or self.config.active_days
-                or self.config.cooldown_seconds > 0
-            ):
-                self._time_enforcer = TimeEnforcer(
-                    active_hours=self.config.active_hours,
-                    active_days=self.config.active_days,
-                    tz=self.config.timezone,
-                    cooldown_seconds=self.config.cooldown_seconds,
-                )
-                logger.info(
-                    "Time controls enabled from FenceConfig"
-                )
 
         # Initialize rate limiter
         self._rate_limiter = _RateLimiter(max_per_second=100)
@@ -564,6 +415,85 @@ class RuntimeFence:
             except Exception as e:
                 logger.warning(f"Failed to start kill propagation: {e}")
 
+    def _load_policy(self):
+        """Load the YAML policy, or else the preset. None if neither is set."""
+        preset = None
+        if self.config.preset:
+            preset = get_preset(self.config.preset)
+            if preset is None:
+                raise ValueError(
+                    f"Unknown preset '{self.config.preset}'. "
+                    f"Available: {', '.join(PRESETS)}"
+                )
+            logger.info(f"Loaded preset: {self.config.preset}")
+
+        yaml_policy = load_policy(self.config.policy_path or None)
+        if yaml_policy and preset:
+            logger.warning(
+                f"YAML policy replaces preset '{self.config.preset}'"
+            )
+        return yaml_policy or preset
+
+    def _apply_policy(self) -> None:
+        """Turn modules on or off as the policy asks.
+
+        Protections that default to on stay on only if both the config and
+        the policy want them. Intent analysis defaults to off, so either one
+        can turn it on.
+        """
+        p = self._policy
+        if not p:
+            return
+        c = self.config
+        c.enable_behavioral = c.enable_behavioral and p.enable_behavioral
+        c.enable_sliding_window = (
+            c.enable_sliding_window and p.enable_sliding_window
+        )
+        c.enable_prompt_guard = (
+            c.enable_prompt_guard
+            and p.enable_prompt_guard
+            and p.prompt_rules_enabled
+        )
+        c.enable_intent_analysis = (
+            c.enable_intent_analysis or p.enable_intent_analysis
+        )
+
+    def _policy_spending_breach(
+        self, agent_id: str, amount: float
+    ) -> Optional[str]:
+        """Return the policy spending limit this amount would break, if any.
+
+        An agent's own spending block replaces the global one and counts only
+        that agent. The global one counts every agent behind this fence.
+        """
+        agent_policy = self._policy_for(agent_id)
+        own = agent_policy.spending if agent_policy else None
+        limits = own or self._policy.spending
+        if not limits:
+            return None
+
+        if limits.max_per_action is not None and amount > limits.max_per_action:
+            return f"max_per_action ({limits.max_per_action})"
+
+        now = time.time()
+        day, week = 86_400, 7 * 86_400
+        entries = [
+            e for e in self._spend_log if not own or e[1] == agent_id
+        ]
+        for name, limit, window in (
+            ("max_daily", limits.max_daily, day),
+            ("max_weekly", limits.max_weekly, week),
+        ):
+            spent = sum(e[2] for e in entries if now - e[0] < window)
+            if limit is not None and spent + amount > limit:
+                return f"{name} ({limit})"
+        return None
+
+    def _policy_for(self, agent_id: str):
+        """Per-agent policy, falling back to the one named 'default'."""
+        agents = self._policy.agents
+        return agents.get(agent_id) or agents.get("default")
+
     def _remote_kill_received(self, reason: str) -> None:
         """Handle kill signal received from remote server."""
         logger.critical(f"REMOTE KILL APPLIED: {reason}")
@@ -572,7 +502,7 @@ class RuntimeFence:
     def validate(
         self,
         action: str,
-        target: str,
+        target: Union[str, Sequence[str]],
         amount: float = 0.0,
         context: Dict = None,
         metadata: Dict = None
@@ -580,7 +510,32 @@ class RuntimeFence:
         """
         Validate an action before allowing it through the fence.
         Returns ActionResult with allowed=True/False.
+
+        Pass several targets (a copy's source and destination, say) as a
+        list. One blocked target blocks the action, and with an allowlist
+        every target must be on it.
         """
+        result = self._evaluate(action, target, amount, context, metadata)
+        if self.config.log_all_actions:
+            self.action_log.append(result)
+            logger.info(
+                f"[{'ALLOWED' if result.allowed else 'BLOCKED'}] "
+                f"{action} -> {result.target} (risk: {result.risk_score})"
+            )
+        return result
+
+    def _evaluate(
+        self,
+        action: str,
+        target: Union[str, Sequence[str]],
+        amount: float,
+        context: Optional[Dict],
+        metadata: Optional[Dict]
+    ) -> ActionResult:
+        """Run every check for one action."""
+        targets = [target] if isinstance(target, str) else list(target)
+        target = ", ".join(targets)
+
         # Rate limiting check
         agent_id = (metadata or {}).get("agent_id", self.config.agent_id)
         if not self._rate_limiter.allow(agent_id):
@@ -607,16 +562,14 @@ class RuntimeFence:
             )
 
         # Time-bound access check
-        agent_id_tc = (metadata or {}).get(
-            "agent_id", self.config.agent_id
-        )
-        time_enforcer = self._agent_time_enforcers.get(
-            agent_id_tc, self._time_enforcer
-        )
-        if time_enforcer:
-            allowed_time, reason = time_enforcer.check_allowed(
-                agent_id_tc
-            )
+        agent_enforcer = None
+        if self._policy:
+            name = agent_id if agent_id in self._policy.agents else "default"
+            agent_enforcer = self._agent_time_enforcers.get(name)
+        for time_enforcer in (*self._time_enforcers, agent_enforcer):
+            if time_enforcer is None:
+                continue
+            allowed_time, reason = time_enforcer.check_allowed(agent_id)
             if not allowed_time:
                 logger.warning(f"Time control blocked: {reason}")
                 return ActionResult(
@@ -625,9 +578,7 @@ class RuntimeFence:
                     target=target,
                     risk_score=100,
                     risk_level=RiskLevel.CRITICAL,
-                    reasons=[
-                        f"Time restriction: {reason}"
-                    ],
+                    reasons=[f"Time restriction: {reason}"],
                     timestamp=time.time()
                 )
 
@@ -639,7 +590,20 @@ class RuntimeFence:
         # whatever the risk threshold is, without changing the score.
         hard_block = False
 
+        # A negative or NaN amount would slip past every spending check
+        if not (math.isfinite(amount) and amount >= 0):
+            return ActionResult(
+                allowed=False,
+                action=action,
+                target=target,
+                risk_score=100,
+                risk_level=RiskLevel.CRITICAL,
+                reasons=[f"Invalid amount: {amount}"],
+                timestamp=time.time()
+            )
+
         # Prompt injection scan
+        prompt_threats = []
         if self._prompt_guard:
             scan_text = f"{action} {target}"
             if metadata and isinstance(metadata, dict):
@@ -654,6 +618,7 @@ class RuntimeFence:
             if prompt_threats:
                 max_threat = prompt_threats[0]
                 if max_threat.risk_score >= 80:
+                    self._auto_kill(max_threat.risk_score)
                     return ActionResult(
                         allowed=False,
                         action=action,
@@ -695,6 +660,7 @@ class RuntimeFence:
                         f"(risk: {verdict.risk_score})"
                     )
                     logger.warning(log_msg)
+                    self._auto_kill(verdict.risk_score)
                     return ActionResult(
                         allowed=False,
                         action=action,
@@ -720,10 +686,11 @@ class RuntimeFence:
                     # LLM says safe — don't elevate risk from regex
 
         # Action simulation (dry run)
-        if self._sandbox:
-            sim_result = self._sandbox.simulate(action, target, metadata)
+        for item in targets if self._sandbox else ():
+            sim_result = self._sandbox.simulate(action, item, metadata)
             if not sim_result.safe:
                 logger.warning(f"Sandbox blocked: {sim_result.blocked_reason}")
+                self._auto_kill(max(sim_result.risk_score, 90))
                 return ActionResult(
                     allowed=False,
                     action=action,
@@ -733,10 +700,9 @@ class RuntimeFence:
                     reasons=[f"Simulation blocked: {sim_result.blocked_reason}"],
                     timestamp=time.time()
                 )
-            if sim_result.risk_score > 0:
-                risk_score = max(risk_score, sim_result.risk_score)
-                for warning in sim_result.warnings:
-                    logger.debug(f"Sandbox warning: {warning}")
+            risk_score = max(risk_score, sim_result.risk_score)
+            for warning in sim_result.warnings:
+                logger.debug(f"Sandbox warning: {warning}")
 
         # Local checks (fast)
 
@@ -747,67 +713,84 @@ class RuntimeFence:
             hard_block = True
 
         # Check blocked targets
-        if any(blocked in target for blocked in self.config.blocked_targets):
+        if self._hits_any(self.config.blocked_targets, targets):
             reasons.append(f"Target '{target}' is blocked")
             risk_score += 50
             hard_block = True
 
-        # Check policy-based target blocking
+        # Check policy rules
         if self._policy:
-            import re
-            agent_id_meta = (metadata or {}).get("agent_id", "default")
-            agent_policy = self._policy.agents.get(agent_id_meta)
+            p = self._policy
+            agent_policy = self._policy_for(agent_id)
 
-            # Check global blocked targets
-            for pattern in self._policy.blocked_targets:
-                if re.search(pattern, target):
-                    reasons.append(f"Target blocked by policy: {pattern}")
-                    hard_block = True
-            risk_score += 50
+            if action in p.blocked_actions:
+                reasons.append(f"Action '{action}' blocked by policy")
+                risk_score += 50
+                hard_block = True
 
-            # Check agent-specific overrides
+            if p.allowed_actions is not None and action not in p.allowed_actions:
+                reasons.append(f"Action '{action}' not in policy allowlist")
+                risk_score += 50
+                hard_block = True
+
+            matched = [
+                pattern for pattern in p.blocked_targets
+                if self._hits_any([pattern], targets)
+            ]
+            if matched:
+                reasons.extend(
+                    f"Target blocked by policy: {m}" for m in matched
+                )
+                risk_score += 50
+                hard_block = True
+
+            if not self._all_allowed(p.allowed_targets, targets):
+                reasons.append("Target not in policy allowlist")
+                risk_score += 50
+                hard_block = True
+
+            # Agent rules apply on top of the global ones
             if agent_policy:
-                # Allowed actions whitelist
                 if (
-                    agent_policy.allowed_actions
+                    agent_policy.allowed_actions is not None
                     and action not in agent_policy.allowed_actions
                 ):
                     reasons.append(
-                        f"Action not in allowlist for "
-                        f"agent {agent_id_meta}"
+                        f"Action not in allowlist for agent {agent_id}"
                     )
                     risk_score += 90
                     hard_block = True
 
-                # Agent blocked actions
-                if (
-                    agent_policy.blocked_actions
-                    and action in agent_policy.blocked_actions
-                ):
+                if action in (agent_policy.blocked_actions or []):
                     reasons.append(
-                        f"Action blocked for agent "
-                        f"{agent_id_meta} by policy"
+                        f"Action blocked for agent {agent_id} by policy"
                     )
                     risk_score += 50
                     hard_block = True
 
-                # Agent blocked targets
-                if agent_policy.blocked_targets:
-                    for pattern in agent_policy.blocked_targets:
-                        if re.search(pattern, target):
-                            reasons.append(
-                                f"Target blocked for agent "
-                                f"{agent_id_meta}: {pattern}"
-                            )
-                            risk_score += 50
-                            hard_block = True
+                for pattern in agent_policy.blocked_targets or []:
+                    if self._hits_any([pattern], targets):
+                        reasons.append(
+                            f"Target blocked for agent {agent_id}: {pattern}"
+                        )
+                        risk_score += 50
+                        hard_block = True
 
-        # Check spending limit
-        if amount > 0:
-            if self.total_spent + amount > self.config.spending_limit:
-                reasons.append(f"Would exceed spending limit (${self.config.spending_limit})")
-                risk_score += 40
-                hard_block = True
+                if not self._all_allowed(
+                    agent_policy.allowed_targets, targets
+                ):
+                    reasons.append(
+                        f"Target not in allowlist for agent {agent_id}"
+                    )
+                    risk_score += 50
+                    hard_block = True
+
+        # Check spending limits
+        breaches = self._spending_breaches(agent_id, amount)
+        if breaches:
+            reasons.extend(breaches)
+            risk_score += 40 * len(breaches)
+            hard_block = True
 
         # Call remote API for deeper analysis (unless offline mode)
         if not self.config.offline_mode:
@@ -816,46 +799,38 @@ class RuntimeFence:
                 api_risk_score = api_result.get("riskScore", 0)
                 risk_score = max(risk_score, api_risk_score)
                 reasons.extend(api_result.get("reasons", []))
-                
+                if api_result.get("allowed") is not True:
+                    reasons.append("Not approved by the API")
+                    hard_block = True
+
                 # Cache successful result for fail_mode
-                if self._fail_handler:
-                    self._fail_handler.cache_result(
-                        action, target, 
-                        risk_score < self._risk_threshold_value(),
-                        api_risk_score
-                    )
+                self._fail_handler.cache_result(
+                    action, target,
+                    not hard_block
+                    and risk_score < self._risk_threshold_value(),
+                    api_risk_score
+                )
             except Exception as e:
                 logger.warning(f"API validation failed: {e}")
                 
-                if self._fail_handler:
-                    # Use fail_mode strategy
-                    result = self._fail_handler.on_validation_failure(
-                        action, target, e
-                    )
-                    allowed_result, reason, fm_risk = result
-                    if not allowed_result:
-                        log_msg = "FAIL-CLOSED: API unavailable, blocking"
-                        logger.critical(log_msg)
-                        risk_score = 100  # Block the action
-                        reasons.append(reason)
-                    else:
-                        # CACHED or OPEN mode
-                        if fm_risk > 0:
-                            logger.warning("FAIL-CACHED: Using cached policy")
-                            risk_score = max(risk_score, int(fm_risk))
-                        else:
-                            log_msg = (
-                                "FAIL-OPEN: API unavailable, "
-                                "allowing with local-only validation"
-                            )
-                            logger.warning(log_msg)
+                result = self._fail_handler.on_validation_failure(
+                    action, target, e
+                )
+                allowed_result, reason, fm_risk = result
+                if not allowed_result:
+                    logger.critical("FAIL-CLOSED: API unavailable, blocking")
+                    risk_score = 100  # Block the action
+                    reasons.append(reason)
+                elif fm_risk > 0:
+                    logger.warning("FAIL-CACHED: Using cached policy")
+                    risk_score = max(risk_score, int(fm_risk))
                 else:
-                    # No fail_mode available — original behavior
-                    log_msg = "Using local-only validation (no fail_mode)"
-                    logger.warning(log_msg)
+                    logger.warning(
+                        "FAIL-OPEN: API unavailable, "
+                        "allowing with local-only validation"
+                    )
 
         # --- Security module checks ---
-        agent_id = self.config.agent_id
 
         # Behavioral thresholds check
         if self._behavioral:
@@ -872,6 +847,8 @@ class RuntimeFence:
                     reasons.append(f"Behavioral: {breach.threshold_name}")
             except Exception as e:
                 logger.warning(f"Behavioral check failed: {e}")
+                reasons.append("Behavioral check failed")
+                hard_block = True
 
         # Exfiltration detection
         if self._exfiltration:
@@ -880,6 +857,12 @@ class RuntimeFence:
                 est_bytes = 0
                 if context and isinstance(context, dict):
                     est_bytes = context.get("bytes_accessed", 0)
+                # A bad value would break or cancel out every later total
+                if (
+                    not isinstance(est_bytes, (int, float))
+                    or not 0 <= est_bytes < math.inf
+                ):
+                    raise ValueError(f"bad bytes_accessed: {est_bytes!r}")
                 is_exfil, exfil_reason = self._exfiltration.record_data_access(
                     agent_id=agent_id,
                     target=target,
@@ -902,6 +885,8 @@ class RuntimeFence:
                         reasons.append(msg)
             except Exception as e:
                 logger.warning(f"Exfiltration check failed: {e}")
+                reasons.append("Exfiltration check failed")
+                hard_block = True
 
         # Intent analysis (if enabled and available)
         if self._intent_analyzer:
@@ -919,6 +904,8 @@ class RuntimeFence:
                         )
             except Exception as e:
                 logger.warning(f"Intent analysis failed: {e}")
+                reasons.append("Intent analysis failed")
+                hard_block = True
 
         # Sliding window (low-and-slow detection)
         if self._sliding_window:
@@ -940,6 +927,8 @@ class RuntimeFence:
                         reasons.append(f"Window breach: {b.metric.value}")
             except Exception as e:
                 logger.warning(f"Sliding window check failed: {e}")
+                reasons.append("Sliding window check failed")
+                hard_block = True
 
         # Determine risk level (clamp AFTER security module checks)
         risk_score = min(risk_score, 100)  # Clamp to valid range
@@ -959,10 +948,35 @@ class RuntimeFence:
         if hard_block:
             allowed = False
 
+        # A policy can tighten the threshold, never loosen it
+        if self._policy:
+            cap = self._policy.default_risk_threshold
+            if agent_policy:
+                cap = min(cap, agent_policy.max_risk_score)
+            if risk_score > cap:
+                allowed = False
+                reasons.append(f"Risk {risk_score} is over the policy cap {cap}")
+
         # Auto-kill on critical
-        if risk_level == RiskLevel.CRITICAL and self.config.auto_kill_on_critical:
-            self.kill("Critical risk action attempted")
-            allowed = False
+        self._auto_kill(risk_score)
+
+        # The checks above take time. Look again before saying yes, so a kill
+        # or another thread's spend in the meantime counts.
+        with self._spend_lock:
+            if allowed and self.killed:
+                allowed = False
+                reasons.append("Agent has been killed - all actions blocked")
+            if allowed:
+                breaches = self._spending_breaches(agent_id, amount)
+                if breaches:
+                    allowed = False
+                    reasons.extend(breaches)
+            if allowed and amount > 0:
+                self.total_spent += amount
+                now = time.time()
+                self._spend_log = [
+                    e for e in self._spend_log if now - e[0] < 7 * 86_400
+                ] + [(now, agent_id, amount)]
 
         result = ActionResult(
             allowed=allowed,
@@ -974,16 +988,40 @@ class RuntimeFence:
             timestamp=time.time()
         )
 
-        # Log action
-        if self.config.log_all_actions:
-            self.action_log.append(result)
-            logger.info(f"[{'ALLOWED' if allowed else 'BLOCKED'}] {action} -> {target} (risk: {risk_score})")
-
-        # Update spending if allowed
-        if allowed and amount > 0:
-            self.total_spent += amount
-
         return result
+
+    @staticmethod
+    def _hits_any(patterns: Sequence[str], targets: Sequence[str]) -> bool:
+        return any(blocklist_match(p, t) for p in patterns for t in targets)
+
+    @staticmethod
+    def _all_allowed(
+        patterns: Optional[Sequence[str]], targets: Sequence[str]
+    ) -> bool:
+        """True if there is no allowlist, or every target is on it."""
+        return patterns is None or all(
+            any(allowlist_match(p, t) for p in patterns) for t in targets
+        )
+
+    def _spending_breaches(self, agent_id: str, amount: float) -> list[str]:
+        """Every spending limit this amount would break."""
+        if amount <= 0:
+            return []
+        breaches = []
+        if self.total_spent + amount > self.config.spending_limit:
+            breaches.append(
+                f"Would exceed spending limit (${self.config.spending_limit})"
+            )
+        if self._policy:
+            breach = self._policy_spending_breach(agent_id, amount)
+            if breach:
+                breaches.append(f"Would exceed policy {breach}")
+        return breaches
+
+    def _auto_kill(self, risk_score: int) -> None:
+        """Trip the kill switch on a critical-risk action, if configured."""
+        if risk_score >= 90 and self.config.auto_kill_on_critical:
+            self.kill("Critical risk action attempted")
 
     def _risk_threshold_value(self) -> int:
         """Convert risk threshold to numeric value."""
@@ -994,15 +1032,17 @@ class RuntimeFence:
             RiskLevel.CRITICAL: 90
         }[self.config.risk_threshold]
 
-    def _call_api(self, action: str, target: str, amount: float, context: Dict) -> Dict:
-        """Call the Runtime Fence API for validation."""
+    def _api_headers(self) -> Dict:
         headers = {"Content-Type": "application/json"}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
+        return headers
 
+    def _call_api(self, action: str, target: str, amount: float, context: Dict) -> Dict:
+        """Call the Runtime Fence API for validation."""
         response = requests.post(
             f"{self.config.api_url}/api/runtime/assess",
-            headers=headers,
+            headers=self._api_headers(),
             json={
                 "agentId": self.config.agent_id,
                 "action": action,
@@ -1010,6 +1050,8 @@ class RuntimeFence:
             },
             timeout=5
         )
+        # A 401 or 500 is not a verdict: raise so fail_mode decides
+        response.raise_for_status()
         return response.json()
 
     def kill(self, reason: str = "Manual kill"):
@@ -1017,15 +1059,20 @@ class RuntimeFence:
         self.killed = True
         logger.critical(f"KILL SWITCH ACTIVATED: {reason}")
         
+        if self.config.offline_mode:
+            return
+
         # Notify API
         try:
-            requests.post(
+            response = requests.post(
                 f"{self.config.api_url}/api/runtime/kill",
+                headers=self._api_headers(),
                 json={"agentId": self.config.agent_id, "reason": reason},
                 timeout=5
             )
-        except Exception:
-            pass
+            response.raise_for_status()
+        except Exception as e:
+            logger.warning(f"Killed locally, but the API was not told: {e}")
 
     def reset(self, reason: str = None, auth_token: str = None):
         """Reset kill switch - requires reason for audit trail.
@@ -1060,19 +1107,14 @@ class RuntimeFence:
         def decorator(func: Callable) -> Callable:
             @wraps(func)
             def wrapper(*args, **kwargs):
-                # Check kwargs first, then inspect positional args for 'amount'
-                amount = kwargs.get("amount", 0.0)
-                if amount == 0.0 and args:
-                    try:
-                        sig = inspect.signature(func)
-                        params = list(sig.parameters.keys())
-                        if 'amount' in params:
-                            idx = params.index('amount')
-                            if idx < len(args):
-                                amount = float(args[idx])
-                    except (ValueError, TypeError):
-                        pass
-                
+                # Bind so a positional, keyword or default amount all count
+                bound = inspect.signature(func).bind(*args, **kwargs)
+                bound.apply_defaults()
+                amount = bound.arguments.get("amount")
+                if amount is None:  # e.g. passed through **kwargs
+                    amount = kwargs.get("amount") or 0.0
+                amount = float(amount)
+
                 # Validate through fence
                 result = self.validate(action_name, target, amount)
                 
@@ -1126,7 +1168,7 @@ class FencedAgent:
 # Convenience function for quick setup
 def create_fence(
     agent_id: str,
-    api_url: str = "http://localhost:3001",
+    api_url: str = DEFAULT_API_URL,
     spending_limit: float = 1000.0
 ) -> RuntimeFence:
     """Quick way to create a Runtime Fence."""

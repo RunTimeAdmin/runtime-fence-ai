@@ -39,14 +39,14 @@ git clone https://github.com/RunTimeAdmin/ai-agent-killswitch.git
 cd ai-agent-killswitch
 
 # Install Python dependencies
-pip install -r requirements.txt
+pip install -e "packages/python[dev,policy,langchain]"
 
 # Install Node.js dependencies
 cd sdk/typescript
 npm install
 
 # Run tests
-pytest tests/
+pytest packages/python
 npm test
 ```
 
@@ -203,10 +203,10 @@ venv\Scripts\activate
 
 # Install dependencies
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e "packages/python[dev,policy,langchain]"
 
 # Install development dependencies
-pip install -r requirements-dev.txt
+# (already included above)
 ```
 
 ### Step 3: Set Up Node.js Environment
