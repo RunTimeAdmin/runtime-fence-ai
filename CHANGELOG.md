@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `GET /api/v1/admin/agents` lists every agent for an admin, with its owner and how many SDK clients are connected.
+- `/admin` shows those agents, and its buttons kill, reset, start a global kill and lift it.
+
+### Fixed
+- "Emergency Kill" on `/dashboard` and `/admin` did nothing, and `/dashboard` still reported a global kill as active. `/dashboard` and `/dashboard/runtime`, which showed sample agents, now go to `/agents`.
+- `/admin` no longer shows invented revenue, module status and service health.
+- `/settings` no longer says "Saved!". It never sent the rules to an agent or the API. It now says so and exports them.
+- The API reference describes the API as it is. It used to list endpoints for settings, audit logs, subscriptions and webhooks that don't exist.
+- The leaked API key steps in the FAQ work.
+
 ## [1.2.0] - 2026-12-27
 
 ### Fixed

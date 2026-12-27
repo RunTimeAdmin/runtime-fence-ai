@@ -46,8 +46,7 @@ export default function AuditPage() {
       <nav className="flex justify-between items-center p-6 border-b border-gray-800">
         <Link href="/" className="text-2xl font-bold text-red-500">RUNTIME FENCE</Link>
         <div className="flex gap-4">
-          <Link href="/dashboard" className="text-gray-400 hover:text-white">Dashboard</Link>
-          <Link href="/dashboard/runtime" className="text-gray-400 hover:text-white">Runtime</Link>
+          <Link href="/agents" className="text-gray-400 hover:text-white">Agents</Link>
           <Link href="/dashboard/audit" className="text-white">Audit</Link>
         </div>
       </nav>
@@ -77,15 +76,10 @@ export default function AuditPage() {
               >
                 <option value="basic">Basic - Surface level analysis</option>
                 <option value="comprehensive">Comprehensive - Deep analysis</option>
-                <option value="emergency">Emergency - Priority 24hr turnaround</option>
+                <option value="emergency">Emergency - Most urgent</option>
               </select>
             </div>
-            <div className="bg-gray-700 rounded p-4">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-400">Estimated Time</span>
-                <span>{auditType === 'basic' ? '3-5 days' : auditType === 'comprehensive' ? '7-14 days' : '24 hours'}</span>
-              </div>
-            </div>
+            <p className="text-gray-400 text-sm">This saves the request. Nothing audits the contract automatically.</p>
             <button
               onClick={submitAudit}
               disabled={loading || !contractAddress}

@@ -54,6 +54,16 @@ describe('Tenant isolation', () => {
     expect(res.body.allowed).toBe(true);
   });
 
+  it('only an admin sees every agent', async () => {
+    await request(app).get('/api/v1/admin/agents').expect(401);
+    await request(app).get('/api/v1/admin/agents').set('X-API-Key', alice.apiKey).expect(403);
+    await post(alice, '/api/runtime/kill', { agentId }).expect(200);
+    const { body } = await request(app).get('/api/v1/admin/agents').set('X-API-Key', admin.apiKey).expect(200);
+    expect(body.globalKillActive).toBe(false);
+    expect(body.agents.find((a: { id: string }) => a.id === agentId))
+      .toMatchObject({ name: 'A', ownerId: alice.id, status: 'suspended', connections: 0 });
+  });
+
   it("another user cannot take over, read or use someone's agent", async () => {
     await post(mallory, '/api/v1/agents', { id: agentId, name: 'mine now' }).expect(409);
     await request(app).get(`/api/v1/agents/${agentId}/status`).set('X-API-Key', mallory.apiKey).expect(403);

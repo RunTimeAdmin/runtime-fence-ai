@@ -71,36 +71,35 @@
        │
        ▼
 ┌─────────────────┐
-│ POST /api/kill  │
-│ { spiffeId,     │
-│   reason }      │
+│ POST /api/v1/   │
+│ killswitch/     │
+│ trigger         │
 └────────┬────────┘
          │
          ▼
 ┌─────────────────────┐
-│ Supabase            │
-│ agent_identities    │
-│ status = 'revoked'  │
+│ API memory          │
+│ status =            │
+│ 'suspended'         │
 └─────────┬───────────┘
           │
           ▼
 ┌─────────────────────┐
-│ Supabase            │
-│ kill_signals        │
-│ (real-time)         │
+│ WebSocket message   │
+│ to the agent and    │
+│ its dashboards      │
 └─────────┬───────────┘
           │
           ▼
 ┌─────────────────────┐
-│ All Services        │◀──── Subscribed to kill_signals
-│ Reject Agent        │
+│ Saved in Supabase   │
+│ agents, kill_signals│
 └─────────────────────┘
           │
           ▼
     ┌───────────┐
     │  Agent    │
     │  KILLED   │
-    │  (<30s)   │
     └───────────┘
 ```
 
@@ -114,7 +113,7 @@
 │  /agents              Agent dashboard + kill controls           │
 │  /subscription        Pricing + tier management                 │
 │  /login               Email and password, against the API       │
-│  /admin               Metrics + user management                 │
+│  /admin               All agents, global kill, resets           │
 └────────────────────────────────────────────────────────────────┘
                                 │
                                 ▼
@@ -137,7 +136,7 @@
 ├────────────────────────────────────────────────────────────────┤
 │  users                 Accounts, API keys, tiers                │
 │  agents                Agents and who owns them                 │
-│  kill_signals          Real-time broadcast                      │
+│  kill_signals          Who killed what, and why                 │
 │  audit_logs            Immutable trail                          │
 │  subscriptions         Stripe payments                          │
 └────────────────────────────────────────────────────────────────┘

@@ -29,7 +29,7 @@
 
 ### Phase 3: Identity & Kill System ✅ IMPLEMENTED
 - ✅ Unique agent ID per agent (`spiffe://killswitch.ai/agent/{id}`) - Pattern-based
-- ✅ Instant revocation kill endpoint (`POST /api/kill`)
+- ✅ Kill endpoint (`POST /api/v1/killswitch/trigger`)
 - ✅ Supabase-backed credential storage (no static API keys)
 - ✅ Immutable audit logs with SHA-256 hash chain
 - ✅ Circuit breaker auto-kill on anomalies

@@ -106,12 +106,12 @@ sudo ./install_fence.sh
 ```
 
 **Solutions:**
-1. Verify key format: `ks_live_xxxxx` or `ks_test_xxxxx`
+1. Verify key format: `ks_` and 48 hex characters
 2. Check environment variable:
    ```bash
    echo $KILLSWITCH_API_KEY
    ```
-3. Regenerate key in dashboard at `/settings`
+3. Log in and get a new key from `POST /api/auth/refresh-key`
 
 ---
 
@@ -363,8 +363,7 @@ A: Under normal conditions:
 
 A: We store:
 - Agent registration info
-- Audit logs (retained per your subscription tier)
-- Settings and preferences
+- Your account, and the reason given for each kill
 
 We DO NOT store:
 - Action payloads
@@ -378,9 +377,9 @@ We DO NOT store:
 **Q: What if my API key is leaked?**
 
 A: Immediately:
-1. Rotate key in dashboard: `/settings` → API Keys → Regenerate
-2. Kill all agents: `POST /api/runtime/kill` with `scope: "all"`
-3. Review audit logs for unauthorized access
+1. Replace the key: log in, then call `POST /api/auth/refresh-key`. The old key stops working.
+2. Kill your agents: `POST /api/v1/killswitch/trigger` with each `agentId`. An admin can leave `agentId` out to kill every agent.
+3. Give the new key to the agents you trust. Only an admin can reset a killed agent.
 
 ---
 

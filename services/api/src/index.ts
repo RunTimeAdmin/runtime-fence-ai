@@ -580,6 +580,16 @@ app.get('/api/v1/agents', authMiddleware, route(async (req, res) => {
   res.json({ agents, globalKillActive: killSwitch.isGlobalKillActive() });
 }));
 
+app.get('/api/v1/admin/agents', authMiddleware, adminOnly, route(async (req, res) => {
+  const agents = [...agentRecords.values()]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map(a => ({
+      id: a.id, name: a.name, ownerId: a.userId, createdAt: a.createdAt,
+      status: killSwitch.getAgentStatus(a.id), connections: agentConnections.get(a.id)?.size ?? 0
+    }));
+  res.json({ agents, globalKillActive: killSwitch.isGlobalKillActive() });
+}));
+
 app.post('/api/v1/validate', authMiddleware, route(async (req, res) => {
   const { agentId, action, target, amount } = req.body;
   res.json(await assessAction(req.user!, { agentId, action, target, amount }));

@@ -1,6 +1,6 @@
 # Subscriptions
 
-Runtime Fence offers tiered subscriptions to match your needs.
+These are planned tiers. Nothing is on sale yet: there is no checkout, and the API has no subscription endpoints or per-tier limits.
 
 ## Subscription Tiers
 
@@ -53,48 +53,3 @@ Standard USD payments via credit/debit card.
 - Early access to features
 - Custom development
 - Quarterly strategy calls
-
-## Usage Limits
-
-Each tier has monthly limits that reset on the 1st:
-
-```typescript
-// Check current usage
-const usage = getUsageInfo(userId, tier);
-
-console.log(usage.apiCallsUsed);      // 45
-console.log(usage.apiCallsLimit);     // 100
-console.log(usage.percentUsed);       // 45%
-```
-
-When you hit your limit:
-- API calls return 429 (Rate Limit Exceeded)
-- Upgrade prompt displayed
-- Usage resets on the 1st
-
-## Managing Subscriptions
-
-### Upgrade/Downgrade
-
-```typescript
-await subscriptionService.changeTier(subscriptionId, "team");
-```
-
-Prorated charges apply.
-
-### Cancel
-
-```typescript
-await subscriptionService.cancelSubscription(subscriptionId);
-```
-
-Subscription remains active until period end.
-
-## API Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/subscription` | GET | Get current subscription |
-| `/api/subscription` | POST | Create subscription |
-| `/api/subscription/cancel` | POST | Cancel subscription |
-| `/api/subscription/usage` | GET | Get usage stats |
