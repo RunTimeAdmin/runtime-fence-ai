@@ -197,6 +197,52 @@ describe('Database outage', () => {
     failing = () => true;
     await kill(alice, 'a1').expect(503);
   });
+
+  it('does not take a replaced API key that was used during the replacement', async () => {
+    let isWriting = () => {};
+    const writing = new Promise<void>(done => { isWriting = done; });
+    delay = (method, table) => {
+      if (method !== 'PATCH' || table !== 'users') return 0;
+      isWriting();
+      return 300;
+    };
+    const pending = post(alice, '/api/auth/refresh-key').then(r => r.status);
+    await writing;
+    expect(await status(alice, 'a1')).toBe('active');
+    expect(await pending).toBe(200);
+    failing = () => true;
+    await kill(alice, 'a1').expect(503);
+  });
+});
+
+describe('API keys', () => {
+  const me = (key: string) => request(server!).get('/api/auth/me').set('Authorization', `Bearer ${key}`);
+  const row = () => rows('users').find(u => u.email === 'u0@example.com')!;
+
+  it('are not in the database', async () => {
+    expect(JSON.stringify(tables)).not.toContain('ks_');
+    const { body } = await post(alice, '/api/auth/refresh-key').expect(200);
+    expect(JSON.stringify(tables)).not.toContain('ks_');
+
+    await restart();
+    await me(body.apiKey).expect(200);
+    await me(alice).expect(401);
+    await me(row().api_key).expect(401); // what a stolen copy of the database holds
+  });
+
+  it('saved by an older version still work, and can be replaced', async () => {
+    row().api_key = alice;
+    await restart();
+    await me(alice).expect(200);
+    const dashboard = await connect({ type: 'dashboard', token: alice });
+    expect(dashboard.seen).toContain('dashboard_connected');
+
+    await post(alice, '/api/auth/refresh-key').expect(200);
+    await sleep(50);
+    expect(dashboard.isClosed()).toBe(true);
+    await me(alice).expect(401);
+    expect(JSON.stringify(tables)).not.toContain('ks_');
+  });
 });
 
 describe('Reset', () => {

@@ -25,7 +25,7 @@ curl -X POST http://localhost:3001/api/auth/register \
 }
 ```
 
-Save the API key, because the API only shows it here. You can send either credential:
+Save the API key. The API keeps only a hash of it, so it can't show it again. You can send either credential:
 
 - the API key, as `X-API-Key: ks_...` or `Authorization: Bearer ks_...`. It doesn't expire.
 - the token, as `Authorization: Bearer eyJ...`. It lasts 24 hours.

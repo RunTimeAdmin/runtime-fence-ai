@@ -21,6 +21,7 @@ import {
   verifyPassword,
   generateToken,
   generateApiKey,
+  credentialKey,
   updateUserApiKey,
   revokeToken
 } from './auth';
@@ -97,13 +98,13 @@ interface ActivityEvent {
 }
 
 // Track dashboard viewers (separate from SDK clients), who is watching and with what credential
-const dashboardClients = new Map<WebSocket, { user: User; credential: string }>();
+const dashboardClients = new Map<WebSocket, { user: User; credentialHash: string }>();
 const MAX_DASHBOARDS_PER_USER = 20;
 
 /** Agents stay connected after a revoke: they only receive kills, and losing those is worse. */
-function closeDashboards(credential: string) {
+function closeDashboards(credentialHash: string) {
   dashboardClients.forEach((client, ws) => {
-    if (client.credential === credential) ws.close(1008, 'Logged out');
+    if (client.credentialHash === credentialHash) ws.close(1008, 'Logged out');
   });
 }
 
@@ -319,7 +320,7 @@ export function initializeWebSocketServer(server: Server) {
         if ([...dashboardClients.values()].filter(c => c.user.id === user.id).length >= MAX_DASHBOARDS_PER_USER) {
           return refuse('Too many dashboards open');
         }
-        dashboardClients.set(ws, { user, credential: msg.token });
+        dashboardClients.set(ws, { user, credentialHash: credentialKey(msg.token) });
         const expires = verifyToken(msg.token)?.exp;
         if (expires) expiryTimer = setTimeout(() => ws.close(1008, 'Login expired'), expires * 1000 - Date.now());
         ws.send(JSON.stringify({ type: 'dashboard_connected' }));
@@ -462,13 +463,14 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
 app.post('/api/auth/refresh-key', authMiddleware, async (req: Request, res: Response) => {
   if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
   
+  const oldHash = req.user.apiKeyHash;
   const newKey = generateApiKey();
   const success = await updateUserApiKey(req.user.id, newKey);
   
   if (!success) {
     return res.status(500).json({ error: 'Failed to refresh API key' });
   }
-  closeDashboards(req.user.apiKey);
+  closeDashboards(oldHash);
   
   res.json({ success: true, apiKey: newKey });
 });
@@ -490,7 +492,7 @@ async function revokeRequestToken(req: Request) {
   const decoded = token && verifyToken(token);
   if (!token || !decoded) return;
   await revokeToken(token, new Date(decoded.exp * 1000));
-  closeDashboards(token);
+  closeDashboards(credentialKey(token));
 }
 
 app.post('/api/auth/refresh', authMiddleware, async (req: Request, res: Response) => {

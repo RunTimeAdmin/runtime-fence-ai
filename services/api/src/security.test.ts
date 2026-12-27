@@ -3,7 +3,9 @@ import http from 'http';
 import { AddressInfo } from 'net';
 import { WebSocket } from 'ws';
 import app, { initializeWebSocketServer } from './index';
-import { createUser, generateToken, revokeToken, User } from './auth';
+import { createUser, generateToken, revokeToken, User as SavedUser } from './auth';
+
+type User = SavedUser & { apiKey: string };
 
 let n = 0;
 async function makeUser(role: 'user' | 'admin' | 'agent' = 'agent'): Promise<User> {
@@ -180,6 +182,14 @@ describe('WebSocket', () => {
     expect(await dashboard.got('kill')).toBe(true);
     expect(await dashboard.got('activity')).toBe(true);
     expect(spy.seen.map(m => m.type)).toEqual(['dashboard_connected']);
+  });
+
+  it('closes dashboards opened with a key that is replaced', async () => {
+    const alice = await makeUser();
+    const dashboard = await join({ type: 'dashboard', token: alice.apiKey });
+    expect(await dashboard.got('dashboard_connected')).toBe(true);
+    await post(alice, '/api/auth/refresh-key', {}).expect(200);
+    expect(await dashboard.closed()).toBe(true);
   });
 
   it('tells an agent that reconnects that it was killed', async () => {
