@@ -159,12 +159,25 @@ fence.validate("send_email", "ann@example.com")  # waits for you to type yes
 
 A yes covers that one call. "No", an error or five minutes without an answer refuses it. The fence only asks about actions its other checks allow, so a yes can't override a block. To ask in a chat or a web page instead, [pass your own function](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/wiki/Configuration.md#asking-a-person).
 
+## Check Claude Code's Tool Calls
+
+`fence hook` checks each command, file path and web address Claude Code is about to use against your policy file. A refused call doesn't run, and one listed in `ask_actions` brings up Claude Code's own permission prompt.
+
+```yaml
+# claude-policy.yaml
+blocked_targets: [".env", "*.pem", "git push --force"]
+ask_actions: [WebFetch]
+```
+
+You need Claude Code 2.1.295 or later and `pip install "runtime-fence[policy]"`. The [settings to add and the limits](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/wiki/Configuration.md#claude-code) are in the configuration guide.
+
 ## CLI Commands
 
 ```bash
 fence test      # Run validation tests
 fence status    # Show fence status
 fence version   # Check version
+fence hook --policy FILE   # Check a Claude Code tool call
 ```
 
 ## Links

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- `fence hook` checks Claude Code's tool calls against a policy file before they run. It refuses what the policy blocks, has Claude Code ask you about anything in `ask_actions`, and refuses when it can't check. See [Claude Code](wiki/Configuration.md#claude-code) for the settings and the limits.
+
+### Changed
+- `import runtime_fence` no longer loads `requests` until the fence contacts an API, so it starts faster.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added

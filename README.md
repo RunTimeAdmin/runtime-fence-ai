@@ -142,6 +142,18 @@ A yes covers that one call. "No", an error or five minutes without an answer ref
 
 ---
 
+### Check Claude Code's Tool Calls
+
+`fence hook` checks each command, file path and web address Claude Code is about to use against your policy file. A refused call doesn't run, and one listed in `ask_actions` brings up Claude Code's own permission prompt.
+
+```yaml
+# claude-policy.yaml
+blocked_targets: [".env", "*.pem", "git push --force"]
+ask_actions: [WebFetch]
+```
+
+You need Claude Code 2.1.295 or later and `pip install "runtime-fence[policy]"`. The [settings to add and the limits](wiki/Configuration.md#claude-code) are in the configuration guide.
+
 ## 🖥️ Desktop App (System Tray)
 
 ```bash
@@ -175,6 +187,7 @@ fence version --check    # Check for updates
 fence update             # Upgrade to latest version
 fence status             # Show fence status
 fence scan               # Detect AI agents on your system
+fence hook --policy FILE # Check a Claude Code tool call
 fence test               # Run quick validation test
 fence start              # Launch tray app
 ```
@@ -541,6 +554,7 @@ Beta. The [FAQ](docs/Troubleshooting-FAQ.md#can-i-use-this-in-production) lists 
 - [x] Python SDK (`pip install runtime-fence`)
 - [x] Action blocking & target protection
 - [x] Asking a person before an action
+- [x] Claude Code hook
 - [x] Risk scoring & action log
 - [x] CLI tools (`fence test`, `fence status`)
 - [x] Offline mode (no API required)

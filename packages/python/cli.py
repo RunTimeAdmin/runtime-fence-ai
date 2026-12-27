@@ -7,10 +7,9 @@ import argparse
 import sys
 import subprocess
 import json
-import urllib.request
 from importlib.metadata import version, PackageNotFoundError
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 PYPI_URL = "https://pypi.org/pypi/runtime-fence/json"
 GITHUB_RELEASES = "https://api.github.com/repos/RunTimeAdmin/runtime-fence-ai/releases/latest"
 
@@ -28,6 +27,8 @@ def get_latest_version() -> tuple:
     Check PyPI for latest version.
     Returns (version, download_url) or (None, None) on error.
     """
+    import urllib.request
+
     try:
         with urllib.request.urlopen(PYPI_URL, timeout=10) as response:
             data = json.loads(response.read().decode())
@@ -203,6 +204,17 @@ def cmd_test(args):
     sys.exit(0 if passed == len(tests) else 1)
 
 
+def cmd_hook(args):
+    """Check one Claude Code tool call, read from stdin."""
+    try:
+        from runtime_fence.claude_hook import main as hook
+        code = hook(args.policy)
+    except BaseException as e:  # any other exit code lets the call run
+        print(f"Blocked by Runtime Fence: it did not start: {e!a}", file=sys.stderr)
+        code = 2
+    sys.exit(code)
+
+
 def main():
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
@@ -242,6 +254,11 @@ def main():
     # test command
     test_parser = subparsers.add_parser("test", help="Run quick fence test")
     test_parser.set_defaults(func=cmd_test)
+    
+    # hook command
+    hook_parser = subparsers.add_parser("hook", help="Check a Claude Code tool call (PreToolUse hook)")
+    hook_parser.add_argument("--policy", required=True, help="YAML policy file with the rules")
+    hook_parser.set_defaults(func=cmd_hook)
     
     args = parser.parse_args()
     
