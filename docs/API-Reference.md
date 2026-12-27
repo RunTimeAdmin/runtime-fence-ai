@@ -227,7 +227,7 @@ If nginx, Cloudflare or a load balancer stands in front of the API, set `TRUST_P
 
 ## What the API doesn't have
 
-There are no endpoints for settings, audit logs, subscriptions or webhooks, and you can't delete an agent. Code for some of these is in the repo but isn't connected. For a record of decisions, use `action_log` in the Python package.
+There are no endpoints for settings, audit logs, subscriptions or webhooks, and you can't delete an agent. For a record of decisions, use `action_log` in the Python package.
 
 ## See also
 

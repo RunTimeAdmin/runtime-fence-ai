@@ -14,7 +14,6 @@ export default function Home() {
           </div>
           <div className="hidden md:flex items-center gap-8">
             <a href="/agents" className="text-sm text-gray-400 hover:text-white transition">Dashboard</a>
-            <a href="/subscription" className="text-sm text-gray-400 hover:text-white transition">Pricing</a>
             <a href="/docs" className="text-sm text-gray-400 hover:text-white transition">Docs</a>
             <a href="https://github.com/RunTimeAdmin/runtime-fence-ai" target="_blank" className="text-sm text-gray-400 hover:text-white transition">GitHub</a>
             <a href="/agents" className="bg-red-600 hover:bg-red-500 text-sm font-medium px-4 py-2 rounded-lg transition">Get Started</a>
@@ -149,7 +148,6 @@ export default function Home() {
           </p>
           <div className="flex flex-wrap gap-4 justify-center">
             <a href="/docs" className="bg-red-600 hover:bg-red-500 font-semibold px-8 py-4 rounded-xl transition">Read the Docs</a>
-            <a href="/subscription" className="bg-white/5 hover:bg-white/10 border border-white/10 font-semibold px-8 py-4 rounded-xl transition">View Pricing</a>
           </div>
         </div>
       </section>
@@ -166,7 +164,6 @@ export default function Home() {
             </div>
             <div className="flex items-center gap-8">
               <a href="https://github.com/RunTimeAdmin/runtime-fence-ai" target="_blank" className="text-sm text-gray-500 hover:text-white transition">GitHub</a>
-              <a href="/subscription" className="text-sm text-gray-500 hover:text-white transition">Pricing</a>
               <a href="/agents" className="text-sm text-gray-500 hover:text-white transition">Dashboard</a>
             </div>
           </div>

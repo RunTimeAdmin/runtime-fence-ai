@@ -88,7 +88,6 @@ The Python package is the part that matters. It runs inside your agent's process
 ├────────────────────────────────────────────────────────────────┤
 │  /                    Landing page                              │
 │  /agents              Agent dashboard + kill controls           │
-│  /subscription        Pricing + tier management                 │
 │  /login               Email and password, against the API       │
 │  /admin               All agents, global kill, resets           │
 └────────────────────────────────────────────────────────────────┘
