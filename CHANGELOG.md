@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- Log-only mode, to see what your rules would refuse before you turn them on. With `FenceConfig(log_only=True)`, `validate()` allows the action, sets `would_block` on the result and logs the reasons. `fence hook --log-only FILE` does it for Claude Code and writes a line for each call it would have refused or asked about. Nothing is protected while it's on, except that `fence.kill()` still stops the agent. It's off by default, works offline only, and a policy file can't turn it on. See [Trying Rules First](wiki/Configuration.md#trying-rules-first).
+- `get_status()` includes `log_only` and `would_block_count`.
+
+### Security
+- The `runtime_fence` log escapes line breaks and control characters. A target with a line break in it could fake a log line, and some broken characters kept a line out of the file.
+
 ## [1.4.0] - 2026-12-27
 
 ### Added

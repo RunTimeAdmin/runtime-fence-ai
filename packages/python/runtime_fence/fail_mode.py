@@ -163,7 +163,7 @@ class PolicyCache:
         if not policy.verify_integrity():
             del self._cache[cache_key]
             self._misses += 1
-            logger.warning(f"Cache integrity failed for {action}:{target}")
+            logger.warning(f"Cache integrity failed for {action!r}:{target!r}")
             return None
         
         self._hits += 1
@@ -339,8 +339,8 @@ class FailModeHandler:
         # Log the failure
         logger.warning(
             f"FAIL-MODE ACTIVATED: {self.config.mode.value}\n"
-            f"  Action: {action}\n"
-            f"  Target: {target}\n"
+            f"  Action: {action!r}\n"
+            f"  Target: {target!r}\n"
             f"  Error: {error_msg}"
         )
         
@@ -371,7 +371,7 @@ class FailModeHandler:
         """
         self._fail_closed_count += 1
         
-        reason = f"FAIL-CLOSED: {action} blocked due to validation failure ({error_msg})"
+        reason = f"FAIL-CLOSED: {action!r} blocked due to validation failure ({error_msg})"
         logger.warning(reason)
         
         # Alert if configured
@@ -413,7 +413,7 @@ class FailModeHandler:
             self._fail_closed_count += 1
             
             reason = (
-                f"FAIL-CACHED: No cached policy found for {action}:{target}\n"
+                f"FAIL-CACHED: No cached policy found for {action!r}:{target!r}\n"
                 f"  Falling back to FAIL-CLOSED behavior"
             )
             logger.warning(reason)
@@ -437,7 +437,7 @@ class FailModeHandler:
         self._fail_open_count += 1
         
         reason = (
-            f"⚠️  FAIL-OPEN: {action} ALLOWED despite validation failure!\n"
+            f"⚠️  FAIL-OPEN: {action!r} ALLOWED despite validation failure!\n"
             f"  THIS IS DANGEROUS - validation was bypassed!\n"
             f"  Error: {error_msg}"
         )

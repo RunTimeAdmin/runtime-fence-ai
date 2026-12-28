@@ -154,6 +154,8 @@ ask_actions: [WebFetch]
 
 You need Claude Code 2.1.295 or later and `pip install "runtime-fence[policy]"`. The [settings to add and the limits](wiki/Configuration.md#claude-code) are in the configuration guide.
 
+To see what a policy would refuse before you turn it on, add `--log-only FILE`. The hook then lets every call through and writes the ones it would have stopped to that file. In Python, `FenceConfig(log_only=True)` does the same. [How trials work](wiki/Configuration.md#trying-rules-first).
+
 ## 🖥️ Desktop App (System Tray)
 
 ```bash
@@ -555,6 +557,7 @@ Beta. The [FAQ](docs/Troubleshooting-FAQ.md#can-i-use-this-in-production) lists 
 - [x] Action blocking & target protection
 - [x] Asking a person before an action
 - [x] Claude Code hook
+- [x] Log-only mode, to try rules first
 - [x] Risk scoring & action log
 - [x] CLI tools (`fence test`, `fence status`)
 - [x] Offline mode (no API required)

@@ -10,6 +10,7 @@ import os
 import posixpath
 import re
 import sys
+import time
 from typing import Any, List, Optional, Tuple
 
 # The field that says what a call touches. File contents and descriptions are
@@ -158,14 +159,64 @@ def check(call: dict, policy_path: str) -> Tuple[Optional[str], str]:
     return "deny", "; ".join(result.reasons)
 
 
-def main(policy_path: str) -> int:
-    """Read one call from stdin, answer it and return the exit code."""
+def _open_log(path: str):
     try:
-        decision, reason = check(json.loads(sys.stdin.buffer.read()), policy_path)
+        # Commands can hold passwords, so other users don't get to read it
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    except OSError as e:
+        raise OSError(f"cannot write the log: {e}") from e
+    return open(fd, "ab", buffering=0)
+
+
+def _record(log, call: Any, decision: str, reason: str) -> None:
+    """Write what would have happened to this call as one line of JSON."""
+    try:
+        tool = call["tool_name"]
+        targets = _targets(
+            tool.lower(), call["tool_input"], str(call.get("cwd", ""))
+        )
+    except Exception:  # the reason says what is wrong with it
+        tool, targets = None, [repr(call)]
+    if os.name == "nt":
+        # Unlike elsewhere, two calls at once could overwrite each other's
+        # line. This locks one byte far past the end until the file closes.
+        import msvcrt
+        log.seek(2**30)
+        msvcrt.locking(log.fileno(), msvcrt.LK_LOCK, 1)
+    line = json.dumps({
+        "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "decision": decision,
+        "tool": tool,
+        "targets": [t[:500] for t in targets[:20]],
+        "reason": reason[:500],
+    }).encode() + b"\n"
+    if log.write(line) != len(line):
+        raise OSError("cannot write the log: is the disk full?")
+
+
+def main(policy_path: str, log_path: Optional[str] = None) -> int:
+    """Read one call from stdin, answer it and return the exit code.
+
+    With a log_path nothing is refused. What would have been goes in that
+    file, and only a file that can't be written refuses the call.
+    """
+    log = None if log_path is None else _open_log(log_path)
+    call = None
+    try:
+        call = json.loads(sys.stdin.buffer.read())
+        decision, reason = check(call, policy_path)
     except BaseException as e:  # Claude Code lets the call run on other codes
         decision, reason = "deny", f"could not check this call: {e!r}"
 
-    if decision == "ask":
+    if log:
+        if decision:
+            _record(log, call, decision, reason)
+            would = "ask about" if decision == "ask" else "refuse"
+            print(json.dumps({"systemMessage": (
+                f"Runtime Fence (log-only) would {would} this call: "
+                f"{reason[:500]}"
+            )}))
+    elif decision == "ask":
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "ask",
