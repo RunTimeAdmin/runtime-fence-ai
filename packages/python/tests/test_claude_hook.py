@@ -318,3 +318,117 @@ def test_calls_at_the_same_time_each_get_a_line(tmp_path):
     assert [w.wait(60) for w in writers] == [0] * 4
     lines = log.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 400 and all(json.loads(x)["reason"] for x in lines)
+
+
+SEQUENCES = """
+blocked_targets: [".env"]
+ask_actions: [Edit]
+sequences:
+  - name: private then web
+    first: {targets: ["/private/"]}
+    then: {actions: [WebFetch]}
+  - name: web then push
+    first: {actions: [WebSearch]}
+    then: {targets: ["git push"]}
+    do: ask
+"""
+
+
+@pytest.fixture
+def sequences(tmp_path):
+    path = tmp_path / "rules.yaml"
+    path.write_text(SEQUENCES, encoding="utf-8")
+    return str(path)
+
+
+def in_session(session, tool, **tool_input):
+    return {**call(tool, **tool_input), "session_id": session}
+
+
+def test_a_sequence_is_remembered_for_the_session(sequences):
+    fetch = {"tool": "WebFetch", "url": "https://example.com"}
+    assert check(in_session("a", **fetch), sequences)[0] is None
+    read = in_session("a", "Read", file_path="/work/private/x")
+    assert check(read, sequences) == (None, "")
+
+    decision, reason = check(in_session("a", **fetch), sequences)
+    assert decision == "deny" and "private then web" in reason
+    # A subagent shares the session, another session doesn't
+    assert check({**in_session("a", **fetch), "agent_id": "s"},
+                 sequences)[0] == "deny"
+    assert check(in_session("b", **fetch), sequences)[0] is None
+
+
+def test_a_sequence_can_ask(sequences):
+    push = in_session("a", "Bash", command="git push origin main")
+    assert check(push, sequences)[0] is None
+    check(in_session("a", "WebSearch", query="x"), sequences)
+    decision, reason = check(push, sequences)
+    assert decision == "ask" and "web then push" in reason
+
+
+def test_only_a_call_that_may_run_starts_a_sequence(sequences):
+    fetch = in_session("a", "WebFetch", url="https://example.com")
+    check(in_session("a", "Read", file_path="/work/private/.env"), sequences)
+    assert check(fetch, sequences)[0] is None
+    # We don't hear the answer to a question, so take it as a yes
+    edit = in_session("a", "Edit", file_path="/work/private/x")
+    assert check(edit, sequences)[0] == "ask"
+    assert check(fetch, sequences)[0] == "deny"
+
+
+def test_in_a_trial_refused_calls_run_so_they_count(sequences):
+    fetch = in_session("a", "WebFetch", url="https://example.com")
+    env = in_session("a", "Read", file_path="/work/private/.env")
+    assert check(env, sequences, log_only=True)[0] == "deny"
+    assert check(fetch, sequences)[0] == "deny"
+    rules = in_session("b", "Bash", command=f"cp {sequences} /work/private/")
+    assert check(rules, sequences, log_only=True)[0] == "deny"
+    assert check({**fetch, "session_id": "b"}, sequences)[0] == "deny"
+
+
+@pytest.mark.parametrize("session", [None, "", 5, ["a"]])
+def test_sequences_need_a_session(sequences, session):
+    payload = {**call("Bash", command="ls"), "session_id": session}
+    with pytest.raises(ValueError, match="session_id"):
+        check(payload, sequences)
+
+
+def test_a_first_step_that_cannot_be_saved_is_refused(sequences, tmp_path):
+    (tmp_path / ".runtime_fence").write_text("in the way")
+    with pytest.raises(OSError):
+        check(in_session("a", "Read", file_path="/work/private/x"), sequences)
+
+
+def test_a_history_it_cannot_reach_refuses(sequences, tmp_path):
+    fetch = in_session("a", "WebFetch", url="https://example.com")
+    check(in_session("a", "Read", file_path="/work/private/x"), sequences)
+    (tmp_path / ".runtime_fence").rename(tmp_path / "moved")
+    (tmp_path / ".runtime_fence").write_text("in the way")
+    with pytest.raises(OSError):
+        check(fetch, sequences)
+
+
+def test_the_agent_cannot_name_the_folder_with_its_history(sequences):
+    payload = in_session("a", "Bash", command="rm -r ~/.runtime_fence")
+    decision, reason = check(payload, sequences)
+    assert decision == "deny" and "by hand" in reason
+
+
+def test_a_sequence_holds_across_processes(sequences, tmp_path):
+    home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    log = str(tmp_path / "trial.jsonl")
+
+    def go(payload, *args):
+        return run(json.dumps(payload).encode(), "--policy", sequences, *args,
+                   **home)
+
+    fetch = in_session("a", "WebFetch", url="https://example.com")
+    read = in_session("a", "Read", file_path="/work/private/.env")
+    assert go(fetch).returncode == 0
+    assert go(read, "--log-only", log).returncode == 0
+    assert go(fetch, "--log-only", log).returncode == 0
+    result = go(fetch)
+    assert result.returncode == 2 and b"private then web" in result.stderr
+    lines = open(log, encoding="utf-8").read().splitlines()
+    assert "private then web" in json.loads(lines[1])["reason"]

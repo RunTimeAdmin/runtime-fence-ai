@@ -18,6 +18,14 @@ blocked_actions:
 # ask_actions:
 #   - send_email
 
+# Pairs that are only risky in this order. Use do: ask to have a person decide.
+# sequences:
+#   - name: private files then the web
+#     first:
+#       targets: ["client-files"]
+#     then:
+#       actions: [fetch, send_email]
+
 # Targets blocked for ALL agents: plain text, globs, or
 # regexes starting with re:
 blocked_targets:

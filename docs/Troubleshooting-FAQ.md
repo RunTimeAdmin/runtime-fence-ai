@@ -1,6 +1,6 @@
 # Troubleshooting & FAQ
 
-Answers for Runtime Fence 1.5.0, checked against the code.
+Answers for Runtime Fence 1.6.0, checked against the code.
 
 ## Table of Contents
 
@@ -242,7 +242,7 @@ If you run the API, it stores your accounts, agents, request counts, and who kil
 It's beta software and comes with no uptime guarantee or support contract. The Python package has automated tests on Windows and Linux. Before you rely on it, know that:
 
 - spending totals, the action log and the killed state live in memory and start over when the process does
-- the API runs as a single process, and version 1.5.0 hasn't been tested against a live Supabase project
+- the API runs as a single process, and version 1.6.0 hasn't been tested against a live Supabase project
 - the mobile app hasn't been tested
 
 Use it as one layer. Keep the agent's own permissions small too.

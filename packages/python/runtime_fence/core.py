@@ -23,7 +23,7 @@ from .fail_mode import FailModeHandler, FailModeConfig, FailMode
 from .intent_analyzer import IntentAnalyzer
 from .llm_judge import LLMJudge
 from .policy_loader import (
-    allowlist_match, blocklist_match, check_pattern, load_policy
+    SequenceStep, allowlist_match, blocklist_match, check_pattern, load_policy
 )
 from .prompt_guard import PromptGuard
 from .rule_packs import PRESETS, get_preset
@@ -296,6 +296,9 @@ class RuntimeFence:
         self.action_log: deque[ActionResult] = deque(maxlen=10_000)
         self.total_spent = 0.0
         self._would_block_count = 0
+        # Names of the sequence rules whose first step has happened. In
+        # memory, for every agent behind this fence.
+        self._sequences_started: set[str] = set()
         # shortcut: spend history is in memory, so max_daily and max_weekly
         # restart with the process. Persist it before relying on them across
         # restarts.
@@ -567,7 +570,8 @@ class RuntimeFence:
         With log_only, what a rule refuses comes back with allowed=True and
         would_block=True.
         """
-        result = self._evaluate(action, target, amount, context, metadata)
+        targets = [target] if isinstance(target, str) else list(target)
+        result = self._evaluate(action, targets, amount, context, metadata)
         if self.config.log_only and not result.allowed and not self.killed:
             result.allowed = result.would_block = True
             self._would_block_count += 1
@@ -577,6 +581,8 @@ class RuntimeFence:
                 f"[WOULD BLOCK] {action!r} -> {result.target!r}: "
                 f"{'; '.join(result.reasons)}"
             )
+        if result.allowed:
+            self._sequences_started.update(self._first_steps(action, targets))
         if self.config.log_all_actions:
             self.action_log.append(result)
             logger.info(
@@ -588,13 +594,12 @@ class RuntimeFence:
     def _evaluate(
         self,
         action: str,
-        target: Union[str, Sequence[str]],
+        targets: Sequence[str],
         amount: float,
         context: Optional[Dict],
         metadata: Optional[Dict]
     ) -> ActionResult:
         """Run every check for one action."""
-        targets = [target] if isinstance(target, str) else list(target)
         target = ", ".join(targets)
         # "Delete " must not get past a rule for "delete". Allowlists and the
         # API still see the name as given, which can only refuse more.
@@ -653,6 +658,8 @@ class RuntimeFence:
         # allowlist miss or a spend over the limit). It blocks the action
         # whatever the risk threshold is, without changing the score.
         hard_block = False
+        # Sequence rules that want a person to decide
+        questions = []
 
         # A negative or NaN amount would slip past every spending check
         if not (math.isfinite(amount) and amount >= 0):
@@ -810,6 +817,12 @@ class RuntimeFence:
 
             if not self._all_allowed(p.allowed_targets, targets):
                 reasons.append("Target not in policy allowlist")
+                risk_score += 50
+                hard_block = True
+
+            refusals, questions = self._sequence_rules(action, targets)
+            if refusals:
+                reasons.extend(refusals)
                 risk_score += 50
                 hard_block = True
 
@@ -1028,8 +1041,9 @@ class RuntimeFence:
         if (
             allowed
             and not self.killed
-            and self._must_ask(action, agent_id)
+            and (questions or self._must_ask(action, agent_id))
         ):
+            reasons.extend(questions)
             if self.config.log_only:
                 refused = "Needs a person's approval"
             else:
@@ -1046,14 +1060,15 @@ class RuntimeFence:
                         amount=amount,
                         details=repr({**(context or {}), **(metadata or {})}),
                         expires_at=now + self.config.approval_timeout,
+                        reason="; ".join(questions),
                     ),
                     self.config.approval_timeout,
                 )
             allowed = refused is None
             reasons.append(refused or "Approved by a person")
 
-        # The checks above take time. Look again before saying yes, so a kill
-        # or another thread's spend in the meantime counts.
+        # The checks above take time. Look again before saying yes, so a kill,
+        # another thread's spend or the first step of a sequence counts.
         with self._spend_lock:
             if allowed and self.killed:
                 allowed = False
@@ -1063,6 +1078,12 @@ class RuntimeFence:
                 if breaches:
                     allowed = False
                     reasons.extend(breaches)
+            if allowed:
+                refusals, asks = self._sequence_rules(action, targets)
+                refusals += [a for a in asks if a not in questions]
+                if refusals:
+                    allowed = False
+                    reasons.extend(refusals)
             if allowed and amount > 0:
                 self.total_spent += amount
                 now = time.time()
@@ -1081,6 +1102,41 @@ class RuntimeFence:
         )
 
         return result
+
+    def _step_matches(
+        self, step: SequenceStep, action: str, targets: Sequence[str]
+    ) -> bool:
+        return (
+            step.actions is None or self._is_blocked(step.actions, action)
+        ) and (
+            step.targets is None or self._hits_any(step.targets, targets)
+        )
+
+    def _first_steps(self, action: str, targets: Sequence[str]) -> set[str]:
+        """Names of the sequence rules this action is the first step of."""
+        return {
+            rule.name for rule in (self._policy.sequences if self._policy
+                                   else ())
+            if self._step_matches(rule.first, action, targets)
+        }
+
+    def _sequence_rules(
+        self, action: str, targets: Sequence[str]
+    ) -> tuple[list[str], list[str]]:
+        """Why sequence rules refuse this action, and why they want to ask."""
+        refusals, questions = [], []
+        # One call that does both steps counts too
+        started = self._sequences_started | self._first_steps(action, targets)
+        for rule in self._policy.sequences if self._policy else ():
+            if rule.name in started and self._step_matches(
+                rule.then, action, targets
+            ):
+                (questions if rule.ask else refusals).append(
+                    f"Sequence rule {rule.name!r} "
+                    f"{'asks' if rule.ask else 'refuses this'} "
+                    "once its first step has happened"
+                )
+        return refusals, questions
 
     def _must_ask(self, action: str, agent_id: str) -> bool:
         lists = [self.config.ask_actions]

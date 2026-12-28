@@ -5,8 +5,10 @@ JSON on stdin. Exit code 2 refuses it. An allowed call prints nothing, so
 Claude Code's own permission rules still apply to it.
 """
 
+import hashlib
 import json
 import os
+import pathlib
 import posixpath
 import re
 import sys
@@ -87,13 +89,14 @@ def _targets(tool: str, tool_input: dict, cwd: str) -> List[str]:
 
 
 def _touches_rules(targets: List[str], policy_path: str) -> bool:
-    """Whether a call names the policy file or Claude Code's settings.
+    """Whether a call names the policy, Claude Code's settings or our folder.
 
     shortcut: this looks for the names in the text, so a shell command can
     hide them. Keep the policy where the agent's user can't write if that
     matters.
     """
-    names = [os.path.basename(policy_path), ".claude/settings"]
+    names = [os.path.basename(policy_path), ".claude/settings",
+             ".runtime_fence"]
     if os.environ.get("CLAUDE_CONFIG_DIR"):
         names.append(_tidy(os.environ["CLAUDE_CONFIG_DIR"]) + "/settings")
     policy = os.path.normcase(os.path.realpath(policy_path))
@@ -111,8 +114,37 @@ def _touches_rules(targets: List[str], policy_path: str) -> bool:
     return False
 
 
-def check(call: dict, policy_path: str) -> Tuple[Optional[str], str]:
+def _mark(session: Any, rule: str) -> pathlib.Path:
+    """The empty file that says a sequence rule's first step has happened.
+
+    shortcut: nothing deletes these, since a session can be resumed months
+    later. Clear out old ones if anybody ends up with thousands.
+    """
+    if not (isinstance(session, str) and session):
+        raise ValueError("sequence rules need a session_id")
+    name = hashlib.sha256(json.dumps([session, rule]).encode()).hexdigest()
+    folder = pathlib.Path.home() / ".runtime_fence" / "claude-code"
+    # Now, so a home we can't reach is an error and not "nothing happened"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return folder / name
+
+
+def _exists(path: pathlib.Path) -> bool:
+    """Unlike path.exists(), raises if we're not allowed to look."""
+    try:
+        path.stat()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def check(
+    call: dict, policy_path: str, log_only: bool = False
+) -> Tuple[Optional[str], str]:
     """Return ("deny" or "ask", why), or (None, "") if nothing objects.
+
+    With log_only the call runs whatever this returns, so it can be the
+    first step of a sequence even if it's refused.
 
     Raises on input or a policy it can't use. The caller must refuse then.
     """
@@ -121,19 +153,14 @@ def check(call: dict, policy_path: str) -> Tuple[Optional[str], str]:
 
     if not policy_path:
         raise ValueError("--policy is empty")
-    if load_policy(policy_path) == FencePolicy():
+    policy = load_policy(policy_path)
+    if policy == FencePolicy():
         raise ValueError(f"{policy_path} has no rules in it")
     name, tool_input = call["tool_name"], call["tool_input"]
     if not (isinstance(name, str) and name and isinstance(tool_input, dict)):
         raise ValueError("this is not a tool call")
     tool = name.lower()
     targets = _targets(tool, tool_input, str(call.get("cwd", "")))
-
-    if tool not in _READ_ONLY and _touches_rules(targets, policy_path):
-        return "deny", (
-            "the fence's policy and Claude Code's settings can only be "
-            "changed by hand"
-        )
 
     asked = []
     fence = RuntimeFence(FenceConfig(
@@ -151,12 +178,29 @@ def check(call: dict, policy_path: str) -> Tuple[Optional[str], str]:
         # Made for single commands. It refuses $(...) and any path in /dev/
         enable_sandbox=False,
     ))
+    marks = {r.name: _mark(call.get("session_id"), r.name)
+             for r in policy.sequences}
+    fence._sequences_started.update(r for r in marks if _exists(marks[r]))
+    starts = fence._first_steps(name, targets)
     result = fence.validate(name, targets)
-    if result.allowed:
-        return None, ""
-    if asked:
-        return "ask", f"your policy asks before {name}"
-    return "deny", "; ".join(result.reasons)
+
+    if tool not in _READ_ONLY and _touches_rules(targets, policy_path):
+        answer = "deny", (
+            "the fence's files and Claude Code's settings can only be "
+            "changed by hand"
+        )
+    elif result.allowed:
+        answer = None, ""
+    elif asked:
+        answer = "ask", asked[0].reason or f"your policy asks before {name}"
+    else:
+        answer = "deny", "; ".join(result.reasons)
+
+    # We don't hear what the person says, so a question counts as a yes
+    if log_only or answer[0] != "deny":
+        for rule in starts:
+            marks[rule].touch()
+    return answer
 
 
 def _open_log(path: str):
@@ -204,7 +248,7 @@ def main(policy_path: str, log_path: Optional[str] = None) -> int:
     call = None
     try:
         call = json.loads(sys.stdin.buffer.read())
-        decision, reason = check(call, policy_path)
+        decision, reason = check(call, policy_path, bool(log))
     except BaseException as e:  # Claude Code lets the call run on other codes
         decision, reason = "deny", f"could not check this call: {e!r}"
 
