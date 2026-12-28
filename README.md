@@ -563,29 +563,7 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guid
 
 Beta. The [FAQ](docs/Troubleshooting-FAQ.md#can-i-use-this-in-production) lists what to know before you rely on it.
 
-**Working:**
-- [x] Kill switch
-- [x] Python SDK (`pip install runtime-fence`)
-- [x] Action blocking & target protection
-- [x] Asking a person before an action
-- [x] Claude Code hook
-- [x] Log-only mode, to try rules first
-- [x] Rules about order, such as no web after a private file
-- [x] Risk scoring & action log
-- [x] CLI tools (`fence test`, `fence status`)
-- [x] Offline mode (no API required)
-- [x] LangChain integration
-
-**In the repo, run them yourself:**
-- [x] REST API and web dashboard
-- [x] TypeScript SDK (not on npm)
-- [ ] Mobile app (untested)
-
----
-
-## 🎯 Ideas
-
-No dates and no promises: LangSmith and CrewAI integrations, and one dashboard for several teams.
+The REST API, web dashboard and TypeScript SDK are in this repo. You build and run them yourself.
 
 ---
 
