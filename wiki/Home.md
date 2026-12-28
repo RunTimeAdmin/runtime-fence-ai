@@ -19,7 +19,6 @@ Runtime Fence checks each action your AI agent is about to take, and has a kill 
 
 ### Plans, nothing on sale
 - [Subscriptions](Subscriptions.md)
-- [Enterprise Edition](Enterprise-Edition.md)
 
 ## What is Runtime Fence?
 

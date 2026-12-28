@@ -128,5 +128,4 @@ The Python package is the part that matters. It runs inside your agent's process
 
 - [Home](Home.md)
 - [SPIFFE Integration](SPIFFE-Integration.md)
-- [Enterprise Edition](Enterprise-Edition.md)
 - [API Reference](API-Reference.md)
