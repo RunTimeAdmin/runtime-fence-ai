@@ -17,9 +17,6 @@ Runtime Fence checks each action your AI agent is about to take, and has a kill 
 - [SPIFFE Integration](SPIFFE-Integration.md)
 - [API Reference](../docs/API-Reference.md)
 
-### Plans, nothing on sale
-- [Subscriptions](Subscriptions.md)
-
 ## What is Runtime Fence?
 
 A Python package that sits in front of your agent's tools. Your code asks the fence before each action, and the fence answers allowed or blocked with the reasons. It works offline. The API and web dashboard are optional, and you run them yourself.
