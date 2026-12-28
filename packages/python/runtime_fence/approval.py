@@ -29,6 +29,7 @@ class ApprovalRequest:
     amount: float
     details: str  # the rest of what the fence was told about this call
     expires_at: float  # time.time() after which a yes no longer counts
+    reason: str = ""  # the sequence rules behind the question, if any
 
 
 Approver = Callable[[ApprovalRequest], bool]
@@ -69,6 +70,7 @@ def ask_in_terminal(request: ApprovalRequest) -> bool:
             return False
         print(
             f"\nAgent {request.agent_id!r} wants to do this:\n"
+            + (f"  Reason:  {request.reason}\n" if request.reason else "") +
             f"  Details: {request.details}\n"
             f"  Amount:  {request.amount}\n"
             f"  Target:  {request.target!r}\n"

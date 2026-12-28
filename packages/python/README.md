@@ -171,6 +171,18 @@ ask_actions: [WebFetch]
 
 You need Claude Code 2.1.295 or later and `pip install "runtime-fence[policy]"`. The [settings to add and the limits](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/wiki/Configuration.md#claude-code) are in the configuration guide.
 
+A policy can also stop a risky order of events. This one has Claude Code ask you before it goes to the web in a session where it touched client files:
+
+```yaml
+sequences:
+  - name: client files then the web
+    first: {targets: ["client-files"]}
+    then: {actions: [WebFetch, WebSearch]}
+    do: ask
+```
+
+It works in Python too. [Rules about order](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/wiki/Configuration.md#rules-about-order)
+
 To see what a policy would refuse before you turn it on, add `--log-only FILE`. The hook then lets every call through and writes the ones it would have stopped to that file. In Python, `FenceConfig(log_only=True)` does the same. [How trials work](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/wiki/Configuration.md#trying-rules-first).
 
 ## CLI Commands

@@ -9,7 +9,7 @@ import subprocess
 import json
 from importlib.metadata import version, PackageNotFoundError
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 PYPI_URL = "https://pypi.org/pypi/runtime-fence/json"
 GITHUB_RELEASES = "https://api.github.com/repos/RunTimeAdmin/runtime-fence-ai/releases/latest"
 

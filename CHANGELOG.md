@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+### Added
+- `sequences` in a policy file: once an action matches a rule's `first` step, later ones that match `then` are refused, or put to a person with `do: ask`. Use it for pairs that are only risky together, such as reading a private file and then going to the web. It doesn't expire. `fence hook` remembers first steps for the whole Claude Code session. See [Rules About Order](wiki/Configuration.md#rules-about-order) for what it can't see.
+- `ApprovalRequest` has a `reason`, which names the sequence rule behind a question.
+
+### Changed
+- `fence hook` refuses calls that name `.runtime_fence`, the folder where it keeps those first steps. That includes shell commands which only list it. The `Read`, `Glob` and `Grep` tools still can.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added

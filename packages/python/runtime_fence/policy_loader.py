@@ -45,6 +45,22 @@ class TimePolicy:
 
 
 @dataclass
+class SequenceStep:
+    """What a step matches. With both lists, both have to match."""
+    actions: Optional[List[str]] = None  # None = any
+    targets: Optional[List[str]] = None
+
+
+@dataclass
+class SequenceRule:
+    """Once an action has matched first, what matches then is stopped."""
+    name: str
+    first: SequenceStep
+    then: SequenceStep
+    ask: bool = False  # ask a person instead of refusing
+
+
+@dataclass
 class AgentPolicy:
     """Per-agent policy overrides."""
     agent_id: str = ""
@@ -70,6 +86,7 @@ class FencePolicy:
     blocked_targets: List[str] = field(default_factory=list)
     allowed_targets: Optional[List[str]] = None
     ask_actions: List[str] = field(default_factory=list)  # a person decides
+    sequences: List[SequenceRule] = field(default_factory=list)
 
     # Spending limits
     spending: Optional[SpendingPolicy] = None
@@ -118,6 +135,40 @@ def _parse_time_policy(data: dict) -> TimePolicy:
         timezone=data.get("timezone", "UTC"),
         cooldown_seconds=float(data.get("cooldown_seconds", 0)),
     )
+
+
+def _parse_step(data: dict, where: str) -> SequenceStep:
+    _check_keys(data, {"actions", "targets"}, where)
+    step = SequenceStep(_str_list(data, "actions"), _str_list(data, "targets"))
+    if [] in (step.actions, step.targets) or step == SequenceStep():
+        raise ValueError(f"{where} needs actions or targets")
+    for action in step.actions or []:
+        if not action.strip() or "*" in action:
+            raise ValueError(f"{where}.actions takes whole names, no *")
+    return step
+
+
+def _parse_sequences(data: Optional[list]) -> List[SequenceRule]:
+    """Parse the sequence rules. A name is what the fence remembers."""
+    if data is None:
+        return []
+    if not isinstance(data, list):
+        raise ValueError("sequences must be a list")
+    rules = {}
+    for item in data:
+        _check_keys(item, {"name", "first", "then", "do"}, "sequences")
+        name = item.get("name")
+        if not (isinstance(name, str) and name) or name in rules:
+            raise ValueError("sequences: each one needs a name of its own")
+        if item.get("do", "block") not in ("block", "ask"):
+            raise ValueError(f"sequences.{name}.do must be block or ask")
+        rules[name] = SequenceRule(
+            name=name,
+            first=_parse_step(item.get("first"), f"sequences.{name}.first"),
+            then=_parse_step(item.get("then"), f"sequences.{name}.then"),
+            ask=item.get("do") == "ask",
+        )
+    return list(rules.values())
 
 
 def _parse_agent_policy(agent_id: str, data: dict) -> AgentPolicy:
@@ -336,7 +387,7 @@ def _str_list(data: dict, key: str, default=None) -> Optional[List[str]]:
         isinstance(v, str) for v in value
     ):
         raise ValueError(f"{key} must be a list of strings")
-    if key.endswith("_targets"):
+    if key.endswith("targets"):
         for pattern in value:
             check_pattern(pattern)
     return value
@@ -358,7 +409,8 @@ def _parse_policy(data: dict) -> FencePolicy:
     _check_keys(data, {
         "version", "default_risk_threshold", "blocked_actions",
         "allowed_actions", "blocked_targets", "allowed_targets", "ask_actions",
-        "modules", "prompt_guard", "spending", "time_controls", "agents",
+        "sequences", "modules", "prompt_guard", "spending", "time_controls",
+        "agents",
     }, "policy")
     policy = FencePolicy()
 
@@ -369,6 +421,7 @@ def _parse_policy(data: dict) -> FencePolicy:
     policy.blocked_targets = _str_list(data, "blocked_targets", [])
     policy.allowed_targets = _str_list(data, "allowed_targets")
     policy.ask_actions = _str_list(data, "ask_actions", [])
+    policy.sequences = _parse_sequences(data.get("sequences"))
 
     # Module toggles
     modules = data.get("modules") or {}
