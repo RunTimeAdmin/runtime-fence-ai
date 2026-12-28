@@ -51,6 +51,18 @@ class _RateLimiter:
 
 logger = logging.getLogger("runtime_fence")
 
+
+def _one_line(record: logging.LogRecord) -> bool:
+    """Escape line breaks and the like, so a target can't fake a log line."""
+    record.msg = "".join(
+        c if c.isprintable() else ascii(c)[1:-1] for c in record.getMessage()
+    )
+    record.args = ()
+    return True
+
+
+logger.addFilter(_one_line)
+
 DEFAULT_API_URL = "http://localhost:3001"
 
 
@@ -231,8 +243,13 @@ class FenceConfig:
     ask_actions: list = field(default_factory=list)
     approver: Optional[Approver] = None  # None refuses every ask_action
     approval_timeout: float = 300.0  # seconds to wait for an answer
+    # Refuse nothing, and mark and log what would have been refused. kill()
+    # still stops the agent. A policy file can't turn it on.
+    log_only: bool = False
 
     def __post_init__(self):
+        if not isinstance(self.log_only, bool):
+            raise ValueError("log_only must be True or False")
         if isinstance(self.ask_actions, str):
             raise ValueError("ask_actions must be a list")
         if self.approver is not None and not callable(self.approver):
@@ -243,6 +260,11 @@ class FenceConfig:
             self.offline_mode = (
                 not self.api_key and self.api_url == DEFAULT_API_URL
             )
+        # shortcut: a kill on the server can arrive as an ordinary refusal,
+        # which log_only would let through. Have the API mark its kills if
+        # someone needs both.
+        if self.log_only and not self.offline_mode:
+            raise ValueError("log_only works in offline mode only")
 
 
 @dataclass
@@ -255,6 +277,7 @@ class ActionResult:
     risk_level: RiskLevel
     reasons: list
     timestamp: float
+    would_block: bool = False  # log_only let through what a rule refuses
 
 
 def _action_name(name: str) -> str:
@@ -272,6 +295,7 @@ class RuntimeFence:
         self.killed = False
         self.action_log: deque[ActionResult] = deque(maxlen=10_000)
         self.total_spent = 0.0
+        self._would_block_count = 0
         # shortcut: spend history is in memory, so max_daily and max_weekly
         # restart with the process. Persist it before relying on them across
         # restarts.
@@ -282,6 +306,8 @@ class RuntimeFence:
         self._policy = self._load_policy()
         self._apply_policy()
         logger.info(f"Runtime Fence initialized for agent: {config.agent_id}")
+        if config.log_only:
+            logger.warning("Log-only mode: nothing is refused until a kill")
         
         # Initialize fail-mode handler
         mode_map = {
@@ -537,8 +563,20 @@ class RuntimeFence:
         Pass several targets (a copy's source and destination, say) as a
         list. One blocked target blocks the action, and with an allowlist
         every target must be on it.
+
+        With log_only, what a rule refuses comes back with allowed=True and
+        would_block=True.
         """
         result = self._evaluate(action, target, amount, context, metadata)
+        if self.config.log_only and not result.allowed and not self.killed:
+            result.allowed = result.would_block = True
+            self._would_block_count += 1
+            if not result.reasons:
+                result.reasons.append(f"Risk score {result.risk_score}")
+            logger.warning(
+                f"[WOULD BLOCK] {action!r} -> {result.target!r}: "
+                f"{'; '.join(result.reasons)}"
+            )
         if self.config.log_all_actions:
             self.action_log.append(result)
             logger.info(
@@ -992,20 +1030,25 @@ class RuntimeFence:
             and not self.killed
             and self._must_ask(action, agent_id)
         ):
-            now = time.time()
-            logger.warning(f"Waiting for approval: {action!r} -> {target!r}")
-            refused = refusal(
-                self.config.approver,
-                ApprovalRequest(
-                    agent_id=agent_id,
-                    action=action,
-                    target=target,
-                    amount=amount,
-                    details=repr({**(context or {}), **(metadata or {})}),
-                    expires_at=now + self.config.approval_timeout,
-                ),
-                self.config.approval_timeout,
-            )
+            if self.config.log_only:
+                refused = "Needs a person's approval"
+            else:
+                now = time.time()
+                logger.warning(
+                    f"Waiting for approval: {action!r} -> {target!r}"
+                )
+                refused = refusal(
+                    self.config.approver,
+                    ApprovalRequest(
+                        agent_id=agent_id,
+                        action=action,
+                        target=target,
+                        amount=amount,
+                        details=repr({**(context or {}), **(metadata or {})}),
+                        expires_at=now + self.config.approval_timeout,
+                    ),
+                    self.config.approval_timeout,
+                )
             allowed = refused is None
             reasons.append(refused or "Approved by a person")
 
@@ -1085,7 +1128,10 @@ class RuntimeFence:
     def _auto_kill(self, risk_score: int) -> None:
         """Trip the kill switch on a critical-risk action, if configured."""
         if risk_score >= 90 and self.config.auto_kill_on_critical:
-            self.kill("Critical risk action attempted")
+            if self.config.log_only:
+                logger.warning("This would have tripped the kill switch")
+            else:
+                self.kill("Critical risk action attempted")
 
     def _risk_threshold_value(self) -> int:
         """Convert risk threshold to numeric value."""
@@ -1206,7 +1252,9 @@ class RuntimeFence:
             "total_spent": self.total_spent,
             "spending_limit": self.config.spending_limit,
             "actions_logged": len(self.action_log),
-            "blocked_count": sum(1 for a in self.action_log if not a.allowed)
+            "blocked_count": sum(1 for a in self.action_log if not a.allowed),
+            "log_only": self.config.log_only,
+            "would_block_count": self._would_block_count,
         }
 
 

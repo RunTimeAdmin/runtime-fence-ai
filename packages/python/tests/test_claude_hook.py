@@ -223,3 +223,98 @@ def test_a_policy_in_the_current_folder_is_not_picked_up(policy, tmp_path):
         tmp_path / "fence_policy.yaml"
     ))
     assert result.returncode == 2
+
+
+def test_log_only_lets_calls_run_and_records_them(policy, tmp_path):
+    log = tmp_path / "trial.jsonl"
+
+    def go(payload):
+        return run(json.dumps(payload).encode(), "--policy", policy,
+                   "--log-only", str(log))
+
+    allowed = go(call("Bash", command="ls"))
+    assert (allowed.returncode, allowed.stdout) == (0, b"")
+    assert log.read_text(encoding="utf-8") == ""
+
+    for payload, decision, target in (
+        (call("Bash", command="cat .env # \ud83d\ude00"), "deny", "cat .env"),
+        (call("WebFetch", url="https://example.com"), "ask", "example.com"),
+        (call("Write", file_path=policy, content="x"), "deny", "rules.yaml"),
+        (call("mcp__a__b", x=".env" + "a" * 9000), "deny", ".env"),
+    ):
+        before = len(log.read_text(encoding="utf-8").splitlines())
+        result = go(payload)
+        # A message for the user, and no decision about the call
+        assert result.returncode == 0
+        output = json.loads(result.stdout)
+        assert list(output) == ["systemMessage"]
+        assert "log-only" in output["systemMessage"]
+        lines = log.read_text(encoding="utf-8").splitlines()
+        assert len(lines) == before + 1 and len(lines[-1]) < 2000
+        entry = json.loads(lines[-1])
+        assert (entry["decision"], entry["tool"]) == (
+            decision, payload["tool_name"])
+        assert target in entry["targets"][0] and entry["reason"]
+
+
+def test_log_only_records_a_call_it_cannot_check(policy, tmp_path):
+    log = tmp_path / "trial.jsonl"
+    for stdin, rules in (
+        (b"not json", policy),
+        (json.dumps(call("Bash", command="ls")).encode(), "missing.yaml"),
+    ):
+        result = run(stdin, "--policy", rules, "--log-only", str(log))
+        assert result.returncode == 0
+    entries = [json.loads(x) for x in log.read_text("utf-8").splitlines()]
+    assert ["could not check" in e["reason"] for e in entries] == [True, True]
+
+
+def test_a_line_cut_short_is_an_error():
+    class Full:
+        def fileno(self):
+            return self.file.fileno()
+
+        def seek(self, *args):
+            return 0
+
+        def write(self, line):
+            return len(line) - 1
+
+    from runtime_fence.claude_hook import _record
+    with open(os.devnull, "wb") as Full.file, pytest.raises(OSError):
+        _record(Full(), None, "deny", "x")
+
+
+def test_log_only_shows_a_call_with_a_disguised_host(policy, tmp_path):
+    log = tmp_path / "trial.jsonl"
+    payload = call("WebFetch", url="https://evil\u3002example/")
+    result = run(json.dumps(payload).encode(), "--policy", policy,
+                 "--log-only", str(log))
+    assert result.returncode == 0
+    entry = json.loads(log.read_text(encoding="utf-8"))
+    assert "WebFetch" in entry["targets"][0]
+
+
+def test_log_only_refuses_when_it_cannot_write(policy, tmp_path):
+    for command in ("ls", "cat .env"):
+        payload = json.dumps(call("Bash", command=command)).encode()
+        for log in ("", str(tmp_path), str(tmp_path / "gone" / "x.jsonl")):
+            result = run(payload, "--policy", policy, "--log-only", log)
+            assert result.returncode == 2 and b"log" in result.stderr
+
+
+def test_calls_at_the_same_time_each_get_a_line(tmp_path):
+    log = tmp_path / "trial.jsonl"
+    code = (
+        "import sys; from runtime_fence.claude_hook import _open_log, _record\n"
+        "for i in range(100):\n"
+        "    with _open_log(sys.argv[1]) as log:\n"
+        "        _record(log, None, 'deny', 'x' * 300)\n"
+    )
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+        [str(ROOT), os.environ.get("PYTHONPATH", "")])}
+    writers = [subprocess.Popen([sys.executable, "-c", code, str(log)], env=env)
+               for _ in range(4)]
+    assert [w.wait(60) for w in writers] == [0] * 4
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 400 and all(json.loads(x)["reason"] for x in lines)

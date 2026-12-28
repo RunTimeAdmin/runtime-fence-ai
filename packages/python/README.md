@@ -171,6 +171,8 @@ ask_actions: [WebFetch]
 
 You need Claude Code 2.1.295 or later and `pip install "runtime-fence[policy]"`. The [settings to add and the limits](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/wiki/Configuration.md#claude-code) are in the configuration guide.
 
+To see what a policy would refuse before you turn it on, add `--log-only FILE`. The hook then lets every call through and writes the ones it would have stopped to that file. In Python, `FenceConfig(log_only=True)` does the same. [How trials work](https://github.com/RunTimeAdmin/runtime-fence-ai/blob/main/wiki/Configuration.md#trying-rules-first).
+
 ## CLI Commands
 
 ```bash

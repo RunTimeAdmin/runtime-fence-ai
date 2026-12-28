@@ -9,7 +9,7 @@ import subprocess
 import json
 from importlib.metadata import version, PackageNotFoundError
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 PYPI_URL = "https://pypi.org/pypi/runtime-fence/json"
 GITHUB_RELEASES = "https://api.github.com/repos/RunTimeAdmin/runtime-fence-ai/releases/latest"
 
@@ -208,7 +208,7 @@ def cmd_hook(args):
     """Check one Claude Code tool call, read from stdin."""
     try:
         from runtime_fence.claude_hook import main as hook
-        code = hook(args.policy)
+        code = hook(args.policy, args.log_only)
     except BaseException as e:  # any other exit code lets the call run
         print(f"Blocked by Runtime Fence: it did not start: {e!a}", file=sys.stderr)
         code = 2
@@ -258,6 +258,7 @@ def main():
     # hook command
     hook_parser = subparsers.add_parser("hook", help="Check a Claude Code tool call (PreToolUse hook)")
     hook_parser.add_argument("--policy", required=True, help="YAML policy file with the rules")
+    hook_parser.add_argument("--log-only", metavar="FILE", help="Refuse nothing, and write what would be refused to FILE")
     hook_parser.set_defaults(func=cmd_hook)
     
     args = parser.parse_args()

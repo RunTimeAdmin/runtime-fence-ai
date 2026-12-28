@@ -10,6 +10,7 @@
 | `ask_actions` | `[]` | Actions a person has to approve each time. See [Asking a Person](#asking-a-person). |
 | `approver` | none | The function that asks. Without one, every action in `ask_actions` is refused. |
 | `approval_timeout` | `300.0` | Seconds to wait for an answer before refusing |
+| `log_only` | `False` | Refuse nothing and log what would have been refused. See [Trying Rules First](#trying-rules-first). |
 | `spending_limit` | `1000.0` | Most this fence may spend in total |
 | `risk_threshold` | `RiskLevel.HIGH` | See [Risk Thresholds](#risk-thresholds) |
 | `auto_kill_on_critical` | `True` | Trip the kill switch at a score of 90 |
@@ -86,6 +87,31 @@ How it behaves:
 
 The question is asked inside the agent's own process. Code running there can replace the approver, the same as it can switch off the fence.
 
+## Trying Rules First
+
+With `log_only=True` the fence refuses nothing, so you can see what a set of rules would do before you turn it on. **Nothing is protected while it's on**, apart from the kill switch.
+
+```python
+fence = RuntimeFence(FenceConfig(
+    agent_id="billing-agent",
+    policy_path="policy.yaml",
+    log_only=True,
+))
+
+result = fence.validate("delete", "users")
+print(result.allowed, result.would_block, result.reasons)
+```
+
+This prints `True True` and the reasons if the policy blocks `delete`. The fence also logs a `[WOULD BLOCK]` warning, and `fence.get_status()` has a `would_block_count`.
+
+- `fence.kill()` still stops the agent. A critical action doesn't trip the kill switch. It logs that it would have.
+- Nobody is asked about `ask_actions`. They count as refused.
+- Each action is judged by itself. With the rules on, a critical action would have killed the agent and everything after it would be refused too.
+- A spend over the limit isn't added to `total_spent`, the same as when it's refused, even though the agent did spend it.
+- It works in offline mode only. A policy file can't turn it on, but [your own JSON](#json-settings) can if you pass all of it to `FenceConfig`.
+
+For Claude Code, use [`--log-only`](#trying-it-first) instead.
+
 ## Claude Code
 
 `fence hook` is a [PreToolUse hook](https://code.claude.com/docs/en/hooks#pretooluse). Claude Code starts it before each tool call, and it checks the call against a policy file. Install it with `pip install "runtime-fence[policy]"`, then add this to `~/.claude/settings.json`, or to `.claude/settings.json` in one project:
@@ -124,7 +150,21 @@ What you get back:
 - **Allowed**: the hook says nothing, so Claude Code's own permission rules still decide.
 - **Something went wrong**: refused. That covers a missing, broken or empty policy and input the hook can't read.
 
-What it doesn't do:
+### Trying it first
+
+Add `"--log-only", "/home/me/fence-trial.jsonl"` to the end of `args`, with a full path of your own. The hook then refuses nothing and doesn't ask. For each call it would have refused or asked about, Claude Code shows you a message and the file gets a line:
+
+```json
+{"time": "2026-12-27T18:04:11Z", "decision": "deny", "tool": "Bash", "targets": ["cat .env"], "reason": "Target blocked by policy: .env"}
+```
+
+`decision` is `deny` or `ask`. Take the two arguments out again to turn the rules on.
+
+**Nothing is protected during a trial**, your policy file and Claude Code's settings included. A policy that's missing or broken shows up in the file too, as a call the hook could not check. The exception is the file itself: if the hook can't write to it, the call is refused.
+
+The file holds commands as they were typed, up to 500 characters each, so it can contain passwords. Keep it out of your repository and delete it when you're done.
+
+### What it doesn't do
 
 - It reads the text of a command and doesn't run it. `cat .e*v` or a small script gets past a block on `.env`. Use Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) for a real boundary.
 - A search is checked by its folder and file pattern, not by what it finds. `Grep` over a whole project can show lines from a `.pem` file you blocked. Add a [`Read` deny rule](https://code.claude.com/docs/en/permissions#read-and-edit) in Claude Code for those files too. It tries to apply those to searches.
@@ -172,7 +212,7 @@ Results are kept in memory, in `fence.action_log`. Nothing is written to disk. T
 ```python
 import logging
 
-handler = logging.FileHandler("fence.log")
+handler = logging.FileHandler("fence.log", encoding="utf-8")
 handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
 logger = logging.getLogger("runtime_fence")
 logger.addHandler(handler)
